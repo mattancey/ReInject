@@ -1,0 +1,104 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <atomic>
+#include <array>
+
+#include "DSP.h"
+#include "Params.h"
+
+class ReInjectAudioProcessor : public juce::AudioProcessor
+{
+public:
+    ReInjectAudioProcessor();
+    ~ReInjectAudioProcessor() override = default;
+
+    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    const juce::String getName() const override { return "ReInject"; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 10.0; }
+
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const juce::String&) override {}
+
+    void getStateInformation (juce::MemoryBlock& destData) override;
+    void setStateInformation (const void* data, int sizeInBytes) override;
+
+    juce::AudioProcessorValueTreeState apvts;
+
+    // pour l'affichage (lu par l'editeur)
+    std::atomic<int> currentStep { 0 };
+
+private:
+    static constexpr int kCtrlBlock = 32;     // les modulations sont recalculees toutes les 32 echantillons
+    static constexpr float kMaxDelaySec = 7.5f;
+
+    void clearAll();
+    void controlTick (int n, double qn);
+
+    std::atomic<float>* P (const juce::String& id) const { return apvts.getRawParameterValue (id); }
+
+    // pointeurs vers les parametres
+    std::atomic<float>* pMix = nullptr; std::atomic<float>* pOut = nullptr; std::atomic<float>* pInject = nullptr;
+    std::atomic<float>* pSync = nullptr; std::atomic<float>* pDiv = nullptr; std::atomic<float>* pTime = nullptr;
+    std::atomic<float>* pFType = nullptr; std::atomic<float>* pTilt = nullptr;
+    std::atomic<float>* pHoldLo = nullptr; std::atomic<float>* pHoldHi = nullptr;
+    std::atomic<float>* pFreeze = nullptr; std::atomic<float>* pRunaway = nullptr; std::atomic<float>* pPanic = nullptr;
+    std::atomic<float>* pMorph = nullptr;
+    std::atomic<float>* pScene[ids::kNumScenes][ids::kNumSceneParams] {};
+    std::atomic<float>* pSeqDiv = nullptr; std::atomic<float>* pSeqLen = nullptr; std::atomic<float>* pSeqGlide = nullptr;
+    std::atomic<float>* pSeqGate = nullptr; std::atomic<float>* pSeqOut = nullptr;
+    std::atomic<float>* pSeqCut = nullptr; std::atomic<float>* pSeqShift = nullptr;
+    std::atomic<float>* pStep[ids::kNumSteps] {};
+    std::atomic<float>* pLfoShape = nullptr; std::atomic<float>* pLfoSync = nullptr; std::atomic<float>* pLfoDiv = nullptr;
+    std::atomic<float>* pLfoRate = nullptr; std::atomic<float>* pLfoCut = nullptr; std::atomic<float>* pLfoShift = nullptr;
+    std::atomic<float>* pLfoTime = nullptr; std::atomic<float>* pLfoMorph = nullptr;
+    std::atomic<float>* pRndRate = nullptr; std::atomic<float>* pRndCut = nullptr; std::atomic<float>* pRndShift = nullptr;
+    std::atomic<float>* pRndTime = nullptr; std::atomic<float>* pRndMorph = nullptr;
+
+    // etat DSP
+    double sr = 44100.0;
+    float maxDelaySamples = 1000.0f;
+    std::array<rj::DelayLine, rj::kNumLines> delays;
+    std::array<rj::Comb, rj::kNumLines> combs;
+    std::array<rj::SVF, rj::kNumLines> svf;
+    std::array<rj::SpectralStage, rj::kNumLines> spec;
+    std::array<float, rj::kNumLines> dcX {}, dcY {};
+    float dcR = 0.999f;
+
+    // valeurs de controle (mises a jour toutes les 32 echantillons)
+    std::array<float, rj::kNumLines> dtTarget {}, dtSmooth {}, modCur {}, modStep {}, combDelay {};
+    float dtCoef = 0.001f;
+    float halfDens = 0.0f, limitL = 1.0f, fbG = 0.0f, fbStep = 0.0f, injG = 0.0f, injStep = 0.0f, outG = 1.0f, outStep = 0.0f;
+    float combC = 0.7f, filterNorm = 1.0f;
+    int filterType = 0;
+
+    // valeurs lissees des parametres de scene
+    float sFb = 0.7f, sDens = 0.3f, sSpread = 0.5f, sCut = 3000.0f, sRes = 0.2f, sDrive = 0.1f,
+          sShift = 0.0f, sSmear = 0.0f, sGate = 0.0f, sHold = 0.0f;
+    bool firstTick = true;
+
+    // modulateurs
+    double lfoFree = 0.0;
+    float rndVal = 0.0f;
+    float seqSm = 0.0f;
+    juce::Random rng;
+
+    // horloge
+    double internalQN = 0.0;
+    double bpm = 120.0;
+    float lastPanic = 0.0f;
+    int panicHold = 0;
+};
