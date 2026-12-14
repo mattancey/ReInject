@@ -180,7 +180,7 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
                           : (double) pTime->load() / 1000.0;
 
     static const float ratios[4] = { 1.0f, 0.75f, 1.5f, 0.5f };
-    const float timeMod = 0.010f * (float) sr;     // +/- 10 ms max
+    const float timeMod = 0.025f * (float) sr;     // +/- 25 ms max
     for (int i = 0; i < rj::kNumLines; ++i)
     {
         const float ratio = 1.0f + sSpread * (ratios[i] - 1.0f);
@@ -239,7 +239,9 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
 
     // ------------------------------------------------ gains de boucle (la securite est ici)
     halfDens = 0.5f * sDens;
-    limitL = 1.0f / (1.0f + 7.0f * sDrive);
+    limitL = 1.0f / (1.0f + 30.0f * sDrive);
+    // compensation pour que resonance et drive s'entendent (la boucle, elle, reste normalisee et sure)
+    tapGain = juce::jmin (4.0f, 1.0f / filterNorm) * juce::jmin (3.0f, std::sqrt (1.0f / limitL));
 
     const float fbTarget = freeze ? (runaway ? 1.0f : 0.9995f)
                                   : sFb * (runaway ? 1.25f : 0.985f);      // mode stable : plafonne sous 1.0
@@ -344,8 +346,7 @@ void ReInjectAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
             for (int i = 0; i < rj::kNumLines; ++i)
                 m[i] = v[i] - halfDens * sum;
 
-            const float wetL = 0.7f * (m[0] + m[2]);
-            const float wetR = 0.7f * (m[1] + m[3]);
+            float wetL = 0.0f, wetR = 0.0f;
 
             for (int i = 0; i < rj::kNumLines; ++i)
             {
@@ -356,7 +357,13 @@ void ReInjectAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
                     f = svf[(size_t) i].process (m[i], filterType) * filterNorm;
 
                 const float sp = spec[(size_t) i].process (f);                 // boucle spectrale
-                const float sa = rj::satLimit (sp * fbG, limitL);              // saturation / limiteur
+                const float s2 = rj::satLimit (sp, limitL);                    // saturation / limiteur
+
+                // sortie : on entend filtre + spectre + drive des la premiere repetition
+                const float tap = s2 * tapGain;
+                if (i & 1) wetR += tap; else wetL += tap;
+
+                const float sa = s2 * fbG;                                     // gain de boucle (plafonne)
                 const float y  = sa - dcX[(size_t) i] + dcR * dcY[(size_t) i]; // DC blocker
                 dcX[(size_t) i] = sa;
                 dcY[(size_t) i] = y;
@@ -364,6 +371,9 @@ void ReInjectAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
                 const float in = (i & 1) ? inR : inL;
                 delays[(size_t) i].push (rj::satLimit (in * injG + y, 1.0f));  // reinjection protegee
             }
+
+            wetL = rj::satLimit (0.7f * wetL, 1.5f);
+            wetR = rj::satLimit (0.7f * wetR, 1.5f);
 
             const float oL = (inL * dryG + wetL * outG * wetG) * outGain;
             const float oR = (inR * dryG + wetR * outG * wetG) * outGain;
