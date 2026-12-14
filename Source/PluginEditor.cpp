@@ -37,24 +37,31 @@ ReInjectEditor::ReInjectEditor (ReInjectAudioProcessor& p)
 
     // ------------------------------------------------ GLOBAL
     const int gy = 56;
-    addKnob ("mix",    "Mix",       kTeal, 20 + 70 * 0, gy);
-    addKnob ("out",    "Sortie",    kTeal, 20 + 70 * 1, gy);
-    addKnob ("inject", "Injection", kTeal, 20 + 70 * 2, gy);
-    addKnob ("time",   "Temps libre", kTeal, 20 + 70 * 3, gy);
-    addKnob ("tilt",   "Tilt spectre", kYellow, 20 + 70 * 4, gy);
-    addKnob ("holdlo", "Gel bas",   kYellow, 20 + 70 * 5, gy);
-    addKnob ("holdhi", "Gel haut",  kYellow, 20 + 70 * 6, gy);
+    addKnob ("mix",     "Mix",         kTeal,   20 + 70 * 0, gy);
+    addKnob ("out",     "Sortie",      kTeal,   20 + 70 * 1, gy);
+    addKnob ("inject",  "Injection",   kTeal,   20 + 70 * 2, gy);
+    addKnob ("time",    "Temps libre", kTeal,   20 + 70 * 3, gy);
+    addKnob ("drift",   "Derive",      kViolet, 20 + 70 * 4, gy);
+    addKnob ("respire", "Respiration", kViolet, 20 + 70 * 5, gy);
+    addKnob ("gate",    "Gate spectre", kYellow, 20 + 70 * 6, gy);
+    addKnob ("tilt",    "Tilt spectre", kYellow, 20 + 70 * 7, gy);
+    addKnob ("holdlo",  "Gel bas",     kYellow, 20 + 70 * 8, gy);
+    addKnob ("holdhi",  "Gel haut",    kYellow, 20 + 70 * 9, gy);
 
-    addCombo ("div",   "Division (sync)", 520, gy, 130);
-    addCombo ("ftype", "Filtre dans la boucle", 520, gy + 44, 130);
+    addCombo ("div",     "Division (sync)", 740, gy,      110);
+    addCombo ("pattern", "Polyrythme",      860, gy,      110);
+    addCombo ("ftype",   "Filtre boucle",   740, gy + 44, 110);
+    addCombo ("chord",   "Accord resonateur", 860, gy + 44, 110);
 
-    addToggle ("sync",    "Sync tempo", kTeal,   670, gy + 6,  96, 28);
-    addToggle ("freeze",  "FREEZE",     kViolet, 776, gy + 6,  96, 28);
-    addToggle ("runaway", "Runaway",    kOrange, 670, gy + 46, 96, 28);
+    const int ty = 148;
+    addToggle ("sync",    "Sync tempo", kTeal,   20,  ty, 96, 28);
+    addToggle ("freeze",  "FREEZE",     kViolet, 124, ty, 96, 28);
+    addToggle ("runaway", "Runaway",    kOrange, 228, ty, 96, 28);
+    addToggle ("quant",   "Notes justes", kYellow, 332, ty, 110, 28);
 
     panicButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff7a1f2e));
     panicButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
-    panicButton.setBounds (776, gy + 46, 96, 28);
+    panicButton.setBounds (452, ty, 96, 28);
     panicButton.setTooltip ("Vide completement la boucle de feedback");
     panicButton.onClick = [this]
     {
@@ -66,14 +73,14 @@ ReInjectEditor::ReInjectEditor (ReInjectAudioProcessor& p)
     // ------------------------------------------------ SCENES
     for (int s = 0; s < ids::kNumScenes; ++s)
     {
-        const int y = 172 + 84 * s;
+        const int y = 218 + 84 * s;
         for (int k = 0; k < ids::kNumSceneParams; ++k)
             addKnob (ids::scene (k, s), ids::sceneNames[k], sceneColours[s], 44 + 68 * k, y);
     }
-    addKnob ("morph", "MORPH  A > D", kTeal, 770, 250);
+    addKnob ("morph", "MORPH  A > D", kTeal, 850, 310);
 
     // ------------------------------------------------ MODULATION
-    const int my = 538;
+    const int my = 586;
     addCombo ("lfoshape", "Forme", 20, my, 90);
     addToggle ("lfosync", "Sync", kTeal, 114, my + 14, 50, 22);
     addCombo ("lfodiv", "Division", 168, my, 80);
@@ -90,17 +97,17 @@ ReInjectEditor::ReInjectEditor (ReInjectAudioProcessor& p)
     addKnob ("rndmorph", "> Morph",   kOrange, 626 + 70 * 4, my);
 
     // ------------------------------------------------ SEQUENCEUR
-    const int sy = 646;
+    const int sy = 694;
     addCombo ("seqdiv", "Division pas", 20, sy + 6, 90);
     addKnob ("seqlen",   "Longueur",     kRose, 120, sy);
     addKnob ("seqglide", "Glide",        kRose, 190, sy);
     addKnob ("seqgate",  "> Injection",  kRose, 260, sy);
     addKnob ("seqout",   "> Sortie",     kRose, 330, sy);
-    addKnob ("seqcut",   "> Cutoff",     kRose, 120, sy + 74);
+    addKnob ("seqcut",   "> Cutoff/note", kRose, 120, sy + 74);
     addKnob ("seqshift", "> Shift",      kRose, 190, sy + 74);
 
     for (int i = 0; i < ids::kNumSteps; ++i)
-        addStep (i, 410 + 36 * i + 3, 652, 30, 122);
+        addStep (i, 410 + 36 * i + 3, 700, 30, 122);
 
     // ------------------------------------------------ dessin du fond
     root.onPaint = [this] (juce::Graphics& g)
@@ -115,18 +122,18 @@ ReInjectEditor::ReInjectEditor (ReInjectAudioProcessor& p)
         g.drawText ("reseau de feedback (FDN)  x  boucle spectrale (FFT)  -  rythmique", 160, 10, 600, 24,
                     juce::Justification::centredLeft);
 
-        drawSection (g, { 10, 40, 980, 104 }, "GLOBAL");
-        drawSection (g, { 10, 150, 980, 362 }, "SCENES  (A B C D)  -  le MORPH interpole entre elles");
-        drawSection (g, { 10, 520, 590, 100 }, "LFO");
-        drawSection (g, { 610, 520, 380, 100 }, "RANDOM WALK");
-        drawSection (g, { 10, 628, 980, 176 }, "SEQUENCEUR DE PARAMETRES  (synchronise au tempo)");
+        drawSection (g, { 10, 40, 980, 144 }, "GLOBAL  -  rythme, derive, respiration, spectre");
+        drawSection (g, { 10, 192, 980, 362 }, "SCENES  A PULSE  /  B SHIMMER  /  C RESONATEUR  /  D SPIRALE  -  le MORPH interpole entre elles");
+        drawSection (g, { 10, 568, 590, 100 }, "LFO");
+        drawSection (g, { 610, 568, 380, 100 }, "RANDOM WALK");
+        drawSection (g, { 10, 676, 980, 176 }, "SEQUENCEUR DE PARAMETRES  (synchronise au tempo)");
 
         // lettres des scenes
         g.setFont (juce::FontOptions (20.0f, juce::Font::bold));
         for (int s = 0; s < ids::kNumScenes; ++s)
         {
             g.setColour (sceneColours[s]);
-            g.drawText (juce::String ("ABCD").substring (s, s + 1), 14, 172 + 84 * s + 30, 26, 26,
+            g.drawText (juce::String ("ABCD").substring (s, s + 1), 14, 218 + 84 * s + 30, 26, 26,
                         juce::Justification::centred);
         }
 
@@ -168,7 +175,7 @@ void ReInjectEditor::timerCallback()
     if (cur != lastStep)
     {
         lastStep = cur;
-        root.repaint (400, 640, 600, 160);
+        root.repaint (400, 688, 600, 170);
     }
 }
 
