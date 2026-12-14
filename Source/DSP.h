@@ -256,8 +256,8 @@ private:
         // ---- 2. Flou spectral (noyau [a, 1-2a, a], plusieurs passes)
         if (p.smear > 0.001f)
         {
-            const float a = 0.3f * p.smear;
-            const int passes = 1 + (int) (p.smear * 3.0f);
+            const float a = 0.4f * p.smear;
+            const int passes = 1 + (int) (p.smear * 5.0f);
             for (int ps = 0; ps < passes; ++ps)
             {
                 for (int k = 0; k < kBins; ++k)
@@ -279,7 +279,7 @@ private:
             for (int k = 0; k < kBins; ++k)
                 peak2 = std::max (peak2, re[(size_t) k] * re[(size_t) k] + im[(size_t) k] * im[(size_t) k]);
 
-            const float thr  = 0.5f * p.gate * p.gate;
+            const float thr  = 0.8f * p.gate;
             const float thr2 = std::max (thr * thr * peak2, 1.0e-12f);
             for (int k = 0; k < kBins; ++k)
             {
