@@ -12,8 +12,8 @@
 namespace rj
 {
 constexpr int kNumLines = 4;
-constexpr int kFFTOrder = 10;
-constexpr int kFFTSize  = 1 << kFFTOrder;   // 1024
+constexpr int kFFTOrder = 11;
+constexpr int kFFTSize  = 1 << kFFTOrder;   // 2048
 constexpr int kHop      = kFFTSize / 4;     // recouvrement x4
 constexpr int kBins     = kFFTSize / 2 + 1;
 
@@ -80,6 +80,46 @@ struct Comb
     }
 
     DelayLine line;
+};
+
+
+//==============================================================================
+// Pitch shifter temporel a deux tetes (effet "shimmer" dans la boucle).
+// En position neutre (mix = 0) il est completement transparent.
+struct PitchShifter
+{
+    void prepare (int windowSamples)
+    {
+        W = (float) windowSamples;
+        line.prepare (windowSamples * 2 + 16);
+        clear();
+    }
+
+    void clear() { line.clear(); p = 0.0f; mix = 0.0f; }
+
+    inline float process (float x, float ratio, float mixTarget) noexcept
+    {
+        line.push (x);
+        mix += 0.002f * (mixTarget - mix);
+        if (mix < 1.0e-4f && mixTarget <= 0.0f)
+        {
+            mix = 0.0f;
+            return x;
+        }
+
+        p += (1.0f - ratio) / W;
+        p -= std::floor (p);
+        float p2 = p + 0.5f;
+        p2 -= std::floor (p2);
+
+        const float ga = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * p);
+        const float gb = 1.0f - ga;
+        const float y = ga * line.read (1.0f + p * W) + gb * line.read (1.0f + p2 * W);
+        return x + mix * (y - x);
+    }
+
+    DelayLine line;
+    float W = 1.0f, p = 0.0f, mix = 0.0f;
 };
 
 //==============================================================================
