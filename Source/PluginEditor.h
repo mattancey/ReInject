@@ -40,7 +40,7 @@ private:
     void timerCallback() override;
 
     static constexpr int kW = 1000;
-    static constexpr int kH = 815;
+    static constexpr int kH = 862;
 
     ReInjectAudioProcessor& proc;
 
