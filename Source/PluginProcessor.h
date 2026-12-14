@@ -82,7 +82,7 @@ private:
     std::array<float, rj::kNumLines> dtTarget {}, dtSmooth {}, modCur {}, modStep {}, combDelay {};
     float dtCoef = 0.001f;
     float halfDens = 0.0f, limitL = 1.0f, fbG = 0.0f, fbStep = 0.0f, injG = 0.0f, injStep = 0.0f, outG = 1.0f, outStep = 0.0f;
-    float combC = 0.7f, filterNorm = 1.0f;
+    float combC = 0.7f, filterNorm = 1.0f, tapGain = 1.0f;
     int filterType = 0;
 
     // valeurs lissees des parametres de scene
