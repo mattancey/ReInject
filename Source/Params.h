@@ -22,10 +22,10 @@ inline juce::String step (int i) { return "step" + juce::String (i + 1); }
 inline constexpr float sceneDefaults[kNumScenes][kNumSceneParams] =
 {
     // fb    dens  spread cut     res   drive shift smear gate  hold
-    { 0.70f, 0.35f, 0.60f, 3500.f, 0.20f, 0.15f,  0.0f, 0.10f, 0.00f, 0.00f }, // A : echos rythmiques clairs
-    { 0.85f, 0.75f, 1.00f, 1200.f, 0.50f, 0.40f,  1.5f, 0.40f, 0.15f, 0.40f }, // B : nuage dense qui monte
-    { 0.55f, 0.15f, 0.00f, 8000.f, 0.10f, 0.00f, -1.0f, 0.00f, 0.05f, 0.00f }, // C : sec et brillant
-    { 0.92f, 0.90f, 0.50f,  600.f, 0.60f, 0.70f,  4.0f, 0.70f, 0.30f, 0.80f }, // D : drone sombre et gele
+    { 0.72f, 0.35f, 0.60f, 3500.f, 0.35f, 0.25f,  0.0f, 0.20f, 0.10f, 0.00f }, // A : echos rythmiques clairs
+    { 0.86f, 0.75f, 1.00f, 1200.f, 0.60f, 0.45f,  3.0f, 0.50f, 0.30f, 0.50f }, // B : nuage dense qui monte
+    { 0.55f, 0.15f, 0.00f, 8000.f, 0.20f, 0.00f, -2.0f, 0.00f, 0.15f, 0.00f }, // C : sec et brillant
+    { 0.93f, 0.90f, 0.50f,  600.f, 0.70f, 0.70f,  6.0f, 0.80f, 0.40f, 0.85f }, // D : drone sombre et gele
 };
 
 inline constexpr float stepDefaults[kNumSteps] =
@@ -127,10 +127,10 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     addC ("seqdiv",   "Seq division", ids::seqDivNames, 1);
     p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "seqlen", 1 }, "Seq longueur", 1, 16, 16));
     addF ("seqglide", "Seq glide",    0.0f, 1.0f, 0.1f, 0.0f, pct);
-    addF ("seqgate",  "Seq > Injection", 0.0f, 1.0f, 0.5f, 0.0f, pct);
+    addF ("seqgate",  "Seq > Injection", 0.0f, 1.0f, 0.7f, 0.0f, pct);
     addF ("seqout",   "Seq > Sortie",    0.0f, 1.0f, 0.0f, 0.0f, pct);
-    addF ("seqcut",   "Seq > Cutoff",   -1.0f, 1.0f, 0.4f, 0.0f, spct);
-    addF ("seqshift", "Seq > Shift",    -1.0f, 1.0f, 0.3f, 0.0f, spct);
+    addF ("seqcut",   "Seq > Cutoff",   -1.0f, 1.0f, 0.6f, 0.0f, spct);
+    addF ("seqshift", "Seq > Shift",    -1.0f, 1.0f, 0.5f, 0.0f, spct);
     for (int i = 0; i < ids::kNumSteps; ++i)
         addF (ids::step (i), "Pas " + String (i + 1), 0.0f, 1.0f, ids::stepDefaults[i], 0.0f, pct);
 
@@ -139,15 +139,15 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     addB ("lfosync",  "LFO sync",    true);
     addC ("lfodiv",   "LFO division", ids::lfoDivNames, 4);
     addF ("lforate",  "LFO vitesse", 0.01f, 20.0f, 0.4f, 1.0f, hz2);
-    addF ("lfocut",   "LFO > Cutoff", -1.0f, 1.0f, 0.0f, 0.0f, spct);
+    addF ("lfocut",   "LFO > Cutoff", -1.0f, 1.0f, 0.35f, 0.0f, spct);
     addF ("lfoshift", "LFO > Shift",  -1.0f, 1.0f, 0.0f, 0.0f, spct);
-    addF ("lfotime",  "LFO > Temps",  -1.0f, 1.0f, 0.0f, 0.0f, spct);
+    addF ("lfotime",  "LFO > Temps",  -1.0f, 1.0f, 0.25f, 0.0f, spct);
     addF ("lfomorph", "LFO > Morph",  -1.0f, 1.0f, 0.0f, 0.0f, spct);
 
     // ---- Random walk
     addF ("rndrate",  "Random vitesse", 0.01f, 5.0f, 0.3f, 0.5f, num2);
     addF ("rndcut",   "Random > Cutoff", -1.0f, 1.0f, 0.0f, 0.0f, spct);
-    addF ("rndshift", "Random > Shift",  -1.0f, 1.0f, 0.0f, 0.0f, spct);
+    addF ("rndshift", "Random > Shift",  -1.0f, 1.0f, 0.25f, 0.0f, spct);
     addF ("rndtime",  "Random > Temps",  -1.0f, 1.0f, 0.0f, 0.0f, spct);
     addF ("rndmorph", "Random > Morph",  -1.0f, 1.0f, 0.0f, 0.0f, spct);
 
