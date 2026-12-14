@@ -5,11 +5,11 @@
 namespace ids
 {
 constexpr int kNumScenes      = 4;
-constexpr int kNumSceneParams = 10;
+constexpr int kNumSceneParams = 11;
 constexpr int kNumSteps       = 16;
 
-inline const char* const sceneKeys[kNumSceneParams]  = { "fb", "dens", "spread", "cut", "res", "drive", "shift", "smear", "gate", "hold" };
-inline const char* const sceneNames[kNumSceneParams] = { "Feedback", "Densite", "Spread", "Cutoff", "Reso", "Drive", "Shift", "Smear", "Gate", "Hold" };
+inline const char* const sceneKeys[kNumSceneParams]  = { "fb", "dens", "spread", "cut", "res", "drive", "pitch", "shift", "smear", "hold", "comb" };
+inline const char* const sceneNames[kNumSceneParams] = { "Feedback", "Densite", "Spread", "Cutoff", "Reso", "Drive", "Pitch", "Shift", "Smear", "Gel", "Resonateur" };
 
 inline juce::String scene (int param, int sceneIdx)
 {
@@ -18,14 +18,14 @@ inline juce::String scene (int param, int sceneIdx)
 
 inline juce::String step (int i) { return "step" + juce::String (i + 1); }
 
-// Valeurs d'usine des 4 scenes (ordre = sceneKeys)
+// Valeurs d'usine des 4 scenes (ordre = sceneKeys). Chaque scene a un caractere different.
 inline constexpr float sceneDefaults[kNumScenes][kNumSceneParams] =
 {
-    // fb    dens  spread cut     res   drive shift smear gate  hold
-    { 0.72f, 0.35f, 0.60f, 3500.f, 0.35f, 0.25f,  0.0f, 0.20f, 0.10f, 0.00f }, // A : echos rythmiques clairs
-    { 0.86f, 0.75f, 1.00f, 1200.f, 0.60f, 0.45f,  3.0f, 0.50f, 0.30f, 0.50f }, // B : nuage dense qui monte
-    { 0.55f, 0.15f, 0.00f, 8000.f, 0.20f, 0.00f, -2.0f, 0.00f, 0.15f, 0.00f }, // C : sec et brillant
-    { 0.93f, 0.90f, 0.50f,  600.f, 0.70f, 0.70f,  6.0f, 0.80f, 0.40f, 0.85f }, // D : drone sombre et gele
+    // fb    dens  spread cut     res   drive pitch shift smear hold  comb
+    { 0.72f, 0.20f, 0.80f, 4500.f, 0.25f, 0.20f,  0.0f,   0.0f, 0.10f, 0.00f, 0.00f }, // A  PULSE      : echos polyrythmiques nets
+    { 0.86f, 0.80f, 0.50f, 9000.f, 0.15f, 0.15f,  7.0f,   0.0f, 0.25f, 0.30f, 0.00f }, // B  SHIMMER    : spirale ascendante en quintes
+    { 0.92f, 0.50f, 0.30f,  220.f, 0.55f, 0.20f,  0.0f,   0.0f, 0.10f, 0.20f, 1.00f }, // C  RESONATEUR : drone accorde (accord)
+    { 0.93f, 0.90f, 0.60f, 1500.f, 0.40f, 0.45f, -5.0f,  40.0f, 0.60f, 0.80f, 0.30f }, // D  SPIRALE    : barber-pole sombre et fige
 };
 
 inline constexpr float stepDefaults[kNumSteps] =
@@ -41,7 +41,19 @@ inline constexpr double lfoDivQN[8] = { 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.
 inline const juce::StringArray seqDivNames { "1/32", "1/16", "1/8", "1/4" };
 inline constexpr double seqDivQN[4] = { 0.125, 0.25, 0.5, 1.0 };
 
-inline const juce::StringArray filterNames { "Passe-bas", "Passe-haut", "Passe-bande", "Peigne" };
+inline const juce::StringArray filterNames { "Passe-bas", "Passe-haut", "Passe-bande" };
+
+// Polyrythmes : rapports des 4 lignes de retard par rapport a la division
+inline const juce::StringArray patternNames { "Pointe 1:.75:1.5:.5", "Triolet", "Quinte 4:5:6:3", "Unisson (phasing)", "Long 1:2:3:4" };
+inline constexpr float patternRatios[5][4] = {
+    { 1.0f, 0.75f, 1.5f, 0.5f }, { 1.0f, 0.6667f, 1.3333f, 0.3333f }, { 1.0f, 1.25f, 1.5f, 0.75f },
+    { 1.0f, 1.0f, 1.0f, 1.0f },  { 1.0f, 2.0f, 3.0f, 4.0f } };
+
+// Accords des resonateurs (demi-tons par ligne)
+inline const juce::StringArray chordNames { "Quinte", "Octaves", "Mineur", "Majeur", "Sus4", "Quartes", "Unisson" };
+inline constexpr float chordSemis[7][4] = {
+    { 0, 7, 12, 19 }, { 0, 12, 24, -12 }, { 0, 3, 7, 12 }, { 0, 4, 7, 12 },
+    { 0, 5, 7, 12 },  { 0, 5, 10, 15 },   { 0, 0, 0, 0 } };
 inline const juce::StringArray lfoShapeNames { "Sinus", "Triangle", "Dent de scie", "Carre", "Aleatoire lisse" };
 } // namespace ids
 
@@ -60,7 +72,8 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     auto hz2  = [] (float v, int) { return String (v, 2) + " Hz"; };
     auto db   = [] (float v, int) { return String (v, 1) + " dB"; };
     auto ms   = [] (float v, int) { return String ((int) std::round (v)) + " ms"; };
-    auto bins = [] (float v, int) { return String (v, 1) + " bins"; };
+    auto semis = [] (float v, int) { return String (v, 1) + " st"; };
+    auto shz  = [] (float v, int) { return String ((int) std::round (v)) + " Hz"; };
     auto num2 = [] (float v, int) { return String (v, 2); };
     auto morphTxt = [] (float v, int)
     {
@@ -96,8 +109,14 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     addF ("inject", "Injection",  0.0f, 1.5f, 0.8f, 0.0f, pct);
     addB ("sync",   "Sync tempo", true);
     addC ("div",    "Division",   ids::divNames, 2);
-    addF ("time",   "Temps libre", 40.0f, 2000.0f, 375.0f, 400.0f, ms);
+    addF ("time",   "Temps libre", 100.0f, 2000.0f, 375.0f, 500.0f, ms);
     addC ("ftype",  "Filtre boucle", ids::filterNames, 0);
+    addC ("pattern", "Polyrythme", ids::patternNames, 0);
+    addC ("chord",  "Accord resonateur", ids::chordNames, 0);
+    addB ("quant",  "Notes justes", true);
+    addF ("drift",  "Derive", 0.0f, 1.0f, 0.3f, 0.0f, pct);
+    addF ("respire", "Respiration", -1.0f, 1.0f, 0.25f, 0.0f, spct);
+    addF ("gate",   "Gate spectral", 0.0f, 1.0f, 0.1f, 0.0f, pct);
     addF ("tilt",   "Tilt spectral", -1.0f, 1.0f, 0.0f, 0.0f, spct);
     addF ("holdlo", "Gel bas",    40.0f, 18000.0f,   80.0f, 1000.0f, hz);
     addF ("holdhi", "Gel haut",   40.0f, 18000.0f, 12000.0f, 1000.0f, hz);
@@ -117,10 +136,11 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
         addF (ids::scene (3, s), String (ids::sceneNames[3]) + suffix, 40.0f, 18000.0f, d[3], 1000.0f, hz);
         addF (ids::scene (4, s), String (ids::sceneNames[4]) + suffix, 0.0f, 1.0f, d[4], 0.0f, pct);
         addF (ids::scene (5, s), String (ids::sceneNames[5]) + suffix, 0.0f, 1.0f, d[5], 0.0f, pct);
-        addF (ids::scene (6, s), String (ids::sceneNames[6]) + suffix, -24.0f, 24.0f, d[6], 0.0f, bins);
-        addF (ids::scene (7, s), String (ids::sceneNames[7]) + suffix, 0.0f, 1.0f, d[7], 0.0f, pct);
+        addF (ids::scene (6, s), String (ids::sceneNames[6]) + suffix, -12.0f, 12.0f, d[6], 0.0f, semis);
+        addF (ids::scene (7, s), String (ids::sceneNames[7]) + suffix, -400.0f, 400.0f, d[7], 0.0f, shz);
         addF (ids::scene (8, s), String (ids::sceneNames[8]) + suffix, 0.0f, 1.0f, d[8], 0.0f, pct);
         addF (ids::scene (9, s), String (ids::sceneNames[9]) + suffix, 0.0f, 1.0f, d[9], 0.0f, pct);
+        addF (ids::scene (10, s), String (ids::sceneNames[10]) + suffix, 0.0f, 1.0f, d[10], 0.0f, pct);
     }
 
     // ---- Sequenceur
