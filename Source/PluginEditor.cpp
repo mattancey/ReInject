@@ -79,6 +79,25 @@ ReInjectEditor::ReInjectEditor (ReInjectAudioProcessor& p)
     }
     addKnob ("morph", "MORPH  A > D", kTeal, 850, 310);
 
+    for (int s = 0; s < ids::kNumScenes; ++s)
+    {
+        auto& b = sceneButtons[(size_t) s];
+        b.setButtonText (juce::String ("ABCD").substring (s, s + 1));
+        b.setColour (juce::TextButton::buttonColourId, sceneColours[s].withAlpha (0.25f));
+        b.setColour (juce::TextButton::textColourOffId, sceneColours[s]);
+        b.setBounds (12, 218 + 84 * s + 28, 28, 28);
+        b.onClick = [this, s]
+        {
+            if (auto* prm = proc.apvts.getParameter ("morph"))
+            {
+                prm->beginChangeGesture();
+                prm->setValueNotifyingHost (prm->convertTo0to1 ((float) s));   // saute directement a cette scene
+                prm->endChangeGesture();
+            }
+        };
+        root.addAndMakeVisible (b);
+    }
+
     // ------------------------------------------------ MODULATION
     const int my = 586;
     addCombo ("lfoshape", "Forme", 20, my, 90);
@@ -128,13 +147,29 @@ ReInjectEditor::ReInjectEditor (ReInjectAudioProcessor& p)
         drawSection (g, { 610, 568, 380, 100 }, "RANDOM WALK");
         drawSection (g, { 10, 676, 980, 176 }, "SEQUENCEUR DE PARAMETRES  (synchronise au tempo)");
 
-        // lettres des scenes
-        g.setFont (juce::FontOptions (20.0f, juce::Font::bold));
+        // scene(s) actuellement entendue(s) : plus la ligne est lumineuse, plus elle pese dans le son
+        const float morph = proc.morphPos.load();
         for (int s = 0; s < ids::kNumScenes; ++s)
         {
-            g.setColour (sceneColours[s]);
-            g.drawText (juce::String ("ABCD").substring (s, s + 1), 14, 218 + 84 * s + 30, 26, 26,
-                        juce::Justification::centred);
+            const float w = juce::jmax (0.0f, 1.0f - std::fabs (morph - (float) s));
+            if (w > 0.01f)
+            {
+                g.setColour (sceneColours[s].withAlpha (0.20f * w));
+                g.fillRoundedRectangle (12.0f, (float) (218 + 84 * s - 2), 790.0f, 82.0f, 6.0f);
+                g.setColour (sceneColours[s].withAlpha (0.8f * w));
+                g.fillRect (10, 218 + 84 * s - 2, 3, 82);
+            }
+        }
+
+        // racine du resonateur
+        {
+            static const char* names[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+            const int midi = proc.rootMidi.load();
+            g.setColour (kYellow);
+            g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+            g.drawText (juce::String ("Racine du resonateur : ") + names[((midi % 12) + 12) % 12] + juce::String (midi / 12 - 1)
+                            + (proc.apvts.getRawParameterValue ("quant")->load() > 0.5f ? "  (notes justes)" : "  (libre)"),
+                        566, 148, 400, 28, juce::Justification::centredLeft);
         }
 
         // pas du sequenceur
@@ -176,6 +211,20 @@ void ReInjectEditor::timerCallback()
     {
         lastStep = cur;
         root.repaint (400, 688, 600, 170);
+    }
+
+    const float morph = proc.morphPos.load();
+    if (std::fabs (morph - lastMorph) > 0.01f)
+    {
+        lastMorph = morph;
+        root.repaint (0, 192, 810, 364);
+    }
+
+    const int rootNote = proc.rootMidi.load();
+    if (rootNote != lastRoot)
+    {
+        lastRoot = rootNote;
+        root.repaint (560, 144, 430, 36);
     }
 }
 

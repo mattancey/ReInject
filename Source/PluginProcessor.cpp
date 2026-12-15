@@ -79,7 +79,7 @@ void ReInjectAudioProcessor::prepareToPlay (double sampleRate, int)
     {
         delays[(size_t) i].prepare ((int) (kMaxDelaySec * sr) + 8);
         combs[(size_t) i].prepare ((int) (sr / 20.0) + 16);
-        spec[(size_t) i].prepare();
+        spec[(size_t) i].prepare (sr);
         pitchers[(size_t) i].prepare (pitchWindow);
     }
 
@@ -152,6 +152,7 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
     // ------------------------------------------------ morph entre scenes
     float morph = pMorph->load() + 1.5f * (pLfoMorph->load() * lfo[0] + pRndMorph->load() * rndVal);
     morph = juce::jlimit (0.0f, 3.0f, morph);
+    morphPos.store (morph);
     const int sa = juce::jmin (2, (int) morph);
     const float sf = morph - (float) sa;
 
@@ -241,10 +242,14 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
 
     static const float cutOff[4] = { 0.0f, 0.5f, -0.5f, 1.0f };
     float rootHz = sCut * std::exp2 (modOct);
-    if (pQuant->load() > 0.5f)             // notes justes : le sequenceur / LFO jouent des notes
     {
-        const float midi = std::round (69.0f + 12.0f * std::log2 (juce::jmax (20.0f, rootHz) / 440.0f));
-        rootHz = 440.0f * std::exp2 ((midi - 69.0f) / 12.0f);
+        float midi = 69.0f + 12.0f * std::log2 (juce::jmax (20.0f, rootHz) / 440.0f);
+        if (pQuant->load() > 0.5f)         // notes justes : la racine du resonateur saute de note en note
+        {
+            midi = std::round (midi);
+            rootHz = 440.0f * std::exp2 ((midi - 69.0f) / 12.0f);
+        }
+        rootMidi.store ((int) std::lround (midi));
     }
     const float* chord = ids::chordSemis[juce::jlimit (0, 6, (int) pChord->load())];
 
@@ -290,8 +295,12 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
     }
 
     // ------------------------------------------------ gains de boucle (la securite est ici)
-    halfDens = 0.5f * sDens;
-    limitL = 1.0f / (1.0f + 30.0f * sDrive);
+    {   // densite = rotations de Givens (orthogonales : sans perte, sans point mort)
+        const float theta = sDens * 0.78539816f;
+        rotC = std::cos (theta);
+        rotS = std::sin (theta);
+    }
+    limitL = 1.0f / (1.0f + 4.0f * sDrive);
     tapGain = juce::jmin (4.0f, 1.0f / filterNorm) * juce::jmin (3.0f, std::sqrt (1.0f / limitL));
     respire = freeze ? 0.0f : respSm;
 
@@ -400,10 +409,13 @@ void ReInjectAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
                 v[i] = delays[(size_t) i].read (d);
             }
 
-            // matrice de melange : identite -> Householder (orthogonale, sans perte) selon la densite
-            const float sum = v[0] + v[1] + v[2] + v[3];
-            for (int i = 0; i < rj::kNumLines; ++i)
-                m[i] = v[i] - halfDens * sum;
+            
+            {
+                const float a0 = rotC * v[0] - rotS * v[1], a1 = rotS * v[0] + rotC * v[1];
+                const float a2 = rotC * v[2] - rotS * v[3], a3 = rotS * v[2] + rotC * v[3];
+                m[0] = rotC * a0 - rotS * a2;  m[2] = rotS * a0 + rotC * a2;
+                m[1] = rotC * a1 - rotS * a3;  m[3] = rotS * a1 + rotC * a3;
+            }
 
             float wetL = 0.0f, wetR = 0.0f;
 

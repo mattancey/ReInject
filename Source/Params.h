@@ -22,10 +22,10 @@ inline juce::String step (int i) { return "step" + juce::String (i + 1); }
 inline constexpr float sceneDefaults[kNumScenes][kNumSceneParams] =
 {
     // fb    dens  spread cut     res   drive pitch shift smear hold  comb
-    { 0.72f, 0.20f, 0.80f, 4500.f, 0.25f, 0.20f,  0.0f,   0.0f, 0.10f, 0.00f, 0.00f }, // A  PULSE      : echos polyrythmiques nets
-    { 0.86f, 0.80f, 0.50f, 9000.f, 0.15f, 0.15f,  7.0f,   0.0f, 0.25f, 0.30f, 0.00f }, // B  SHIMMER    : spirale ascendante en quintes
-    { 0.92f, 0.50f, 0.30f,  220.f, 0.55f, 0.20f,  0.0f,   0.0f, 0.10f, 0.20f, 1.00f }, // C  RESONATEUR : drone accorde (accord)
-    { 0.93f, 0.90f, 0.60f, 1500.f, 0.40f, 0.45f, -5.0f,  40.0f, 0.60f, 0.80f, 0.30f }, // D  SPIRALE    : barber-pole sombre et fige
+    { 0.72f, 0.20f, 0.80f, 4500.f, 0.25f, 0.05f,  0.0f,   0.0f, 0.00f, 0.00f, 0.00f }, // A  PULSE      : echos polyrythmiques nets
+    { 0.86f, 0.80f, 0.50f, 9000.f, 0.15f, 0.10f,  7.0f,   0.0f, 0.30f, 0.30f, 0.00f }, // B  SHIMMER    : spirale ascendante en quintes
+    { 0.92f, 0.50f, 0.30f,  220.f, 0.55f, 0.15f,  0.0f,   0.0f, 0.15f, 0.20f, 1.00f }, // C  RESONATEUR : drone accorde (accord)
+    { 0.93f, 0.90f, 0.60f, 1500.f, 0.40f, 0.35f, -5.0f,  40.0f, 0.50f, 0.80f, 0.30f }, // D  SPIRALE    : barber-pole sombre et fige
 };
 
 inline constexpr float stepDefaults[kNumSteps] =
@@ -116,7 +116,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     addB ("quant",  "Notes justes", true);
     addF ("drift",  "Derive", 0.0f, 1.0f, 0.3f, 0.0f, pct);
     addF ("respire", "Respiration", -1.0f, 1.0f, 0.25f, 0.0f, spct);
-    addF ("gate",   "Gate spectral", 0.0f, 1.0f, 0.1f, 0.0f, pct);
+    addF ("gate",   "Gate spectral", 0.0f, 1.0f, 0.0f, 0.0f, pct);
     addF ("tilt",   "Tilt spectral", -1.0f, 1.0f, 0.0f, 0.0f, spct);
     addF ("holdlo", "Gel bas",    40.0f, 18000.0f,   80.0f, 1000.0f, hz);
     addF ("holdhi", "Gel haut",   40.0f, 18000.0f, 12000.0f, 1000.0f, hz);

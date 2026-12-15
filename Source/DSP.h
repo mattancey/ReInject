@@ -174,8 +174,9 @@ public:
 
     SpectralStage() : fft (kFFTOrder) {}
 
-    void prepare()
+    void prepare (double sampleRate = 48000.0)
     {
+        agcCoef = 1.0f - std::exp (-1.0f / (0.1f * (float) sampleRate));
         for (int n = 0; n < kFFTSize; ++n)
             window[(size_t) n] = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) n / (float) kFFTSize);
 
@@ -217,14 +218,17 @@ public:
         pos = 0;
         hopCount = 0;
         phaseAcc = 0.0;
+        eIn = eOut = 0.0f;
+        agcGain = 1.0f;
     }
 
     void setParams (const Params& p) noexcept { params = p; }
 
     inline float process (float x) noexcept
     {
+        const float xOld = inBuf[(size_t) pos];     // echantillon d'il y a exactement kFFTSize echantillons
         inBuf[(size_t) pos] = x;
-        const float y = outBuf[(size_t) pos];
+        float y = outBuf[(size_t) pos];
         outBuf[(size_t) pos] = 0.0f;
         pos = (pos + 1) & (kFFTSize - 1);
 
@@ -233,7 +237,16 @@ public:
             hopCount = 0;
             processFrame();
         }
-        return y;
+
+        // Compensation de niveau : le flou spectral recombine mal les trames (perte d'energie).
+        // On mesure la perte (sortie vs entree retardee) et on la rattrape doucement.
+        eIn  += agcCoef * (xOld * xOld - eIn);
+        eOut += agcCoef * (y * y - eOut);
+        float target = 1.0f;
+        if (params.smear > 0.001f)
+            target = juce::jlimit (1.0f, 8.0f, std::sqrt ((eIn + 1.0e-12f) / (eOut + 1.0e-12f)));
+        agcGain += 0.0005f * (target - agcGain);
+        return y * agcGain;
     }
 
 private:
@@ -293,22 +306,50 @@ private:
             }
         }
 
-        // ---- 2. Flou spectral (noyau [a, 1-2a, a], plusieurs passes)
+        // ---- 2. Flou spectral : l'ENERGIE des bins voisins est etalee (la phase d'origine est conservee),
+        //         puis le niveau total est renormalise -> le flou ne fait jamais baisser le volume.
         if (p.smear > 0.001f)
         {
-            const float a = 0.4f * p.smear;
-            const int passes = 1 + (int) (p.smear * 5.0f);
-            for (int ps = 0; ps < passes; ++ps)
+            const int R = juce::jmax (1, (int) std::lround (p.smear * 20.0f));
+            float e0 = 0.0f;
+            pre[0] = 0.0f;
+            for (int k = 0; k < kBins; ++k)
             {
+                const float pw = re[(size_t) k] * re[(size_t) k] + im[(size_t) k] * im[(size_t) k];
+                pw0[(size_t) k] = pw;
+                e0 += pw;
+                pre[(size_t) k + 1] = pre[(size_t) k] + pw;
+            }
+
+            if (e0 > 1.0e-12f)
+            {
+                float e1 = 0.0f;
                 for (int k = 0; k < kBins; ++k)
                 {
-                    const int km = k > 0 ? k - 1 : 1;
-                    const int kp = k < kBins - 1 ? k + 1 : kBins - 2;
-                    tr[(size_t) k] = (1.0f - 2.0f * a) * re[(size_t) k] + a * (re[(size_t) km] + re[(size_t) kp]);
-                    ti[(size_t) k] = (1.0f - 2.0f * a) * im[(size_t) k] + a * (im[(size_t) km] + im[(size_t) kp]);
+                    const int lo = std::max (0, k - R), hi2 = std::min (kBins - 1, k + R);
+                    tr[(size_t) k] = (pre[(size_t) hi2 + 1] - pre[(size_t) lo]) / (float) (hi2 - lo + 1);
+                    e1 += tr[(size_t) k];
                 }
-                re = tr;
-                im = ti;
+                const float norm = std::sqrt (e0 / std::max (e1, 1.0e-20f));
+
+                for (int k = 0; k < kBins; ++k)
+                {
+                    const float m0 = std::sqrt (pw0[(size_t) k]);
+                    const float m1 = std::sqrt (tr[(size_t) k]) * norm;
+                    if (m0 > 1.0e-7f)
+                    {
+                        const float g = m1 / m0;
+                        re[(size_t) k] *= g;
+                        im[(size_t) k] *= g;
+                    }
+                    else
+                    {
+                        rngState = rngState * 1664525u + 1013904223u;
+                        const float ang = (float) (rngState >> 8) * (juce::MathConstants<float>::twoPi / 16777216.0f);
+                        re[(size_t) k] = m1 * std::cos (ang);
+                        im[(size_t) k] = m1 * std::sin (ang);
+                    }
+                }
             }
         }
 
@@ -407,10 +448,13 @@ private:
 
     std::array<float, kFFTSize> inBuf {}, outBuf {}, window {};
     std::array<float, 2 * kFFTSize> fftData {};
-    std::array<float, kBins> re {}, im {}, tr {}, ti {}, holdRe {}, holdIm {}, logPos {};
+    std::array<float, kBins> re {}, im {}, tr {}, ti {}, holdRe {}, holdIm {}, logPos {}, pw0 {};
+    std::array<float, kBins + 1> pre {};
+    uint32_t rngState = 12345u;
 
     int pos = 0, hopCount = 0;
     double phaseAcc = 0.0;
+    float eIn = 0.0f, eOut = 0.0f, agcGain = 1.0f, agcCoef = 0.0001f;
     float ola = 0.6667f, ifftScale = 1.0f;
 };
 

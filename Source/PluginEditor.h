@@ -52,8 +52,10 @@ private:
     std::array<std::unique_ptr<Knob>, ids::kNumSteps> stepSliders;
     std::array<juce::Rectangle<int>, ids::kNumSteps> stepRects;
     juce::TextButton panicButton { "PANIC" };
+    std::array<juce::TextButton, ids::kNumScenes> sceneButtons;
 
-    int lastStep = -1;
+    int lastStep = -1, lastRoot = -1;
+    float lastMorph = -1.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ReInjectEditor)
 };

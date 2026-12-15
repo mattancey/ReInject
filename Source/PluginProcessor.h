@@ -40,6 +40,8 @@ public:
 
     // pour l'affichage (lu par l'editeur)
     std::atomic<int> currentStep { 0 };
+    std::atomic<float> morphPos { 0.0f };   // position de morph reellement utilisee (0..3)
+    std::atomic<int> rootMidi { 57 };       // racine du resonateur (note MIDI)
 
 private:
     static constexpr int kCtrlBlock = 32;     // les modulations sont recalculees toutes les 32 echantillons
@@ -86,7 +88,7 @@ private:
                                      pitchRatio {}, pitchMix {};
     std::array<double, rj::kNumLines> driftPh {};
     float dtCoef = 0.001f;
-    float halfDens = 0.0f, limitL = 1.0f, fbG = 0.0f, fbStep = 0.0f, injG = 0.0f, injStep = 0.0f, outG = 1.0f, outStep = 0.0f;
+    float rotC = 1.0f, rotS = 0.0f, limitL = 1.0f, fbG = 0.0f, fbStep = 0.0f, injG = 0.0f, injStep = 0.0f, outG = 1.0f, outStep = 0.0f;
     float combC = 0.9f, combMix = 0.0f, filterNorm = 1.0f, tapGain = 1.0f;
     float respire = 0.0f, envFollow = 0.0f, envAtk = 0.01f, envRel = 0.0001f, respSm = 0.0f;
     int pitchWindow = 2000;
