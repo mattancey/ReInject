@@ -89,7 +89,7 @@ private:
     std::array<double, rj::kNumLines> driftPh {};
     float dtCoef = 0.001f;
     float rotC = 1.0f, rotS = 0.0f, limitL = 1.0f, fbG = 0.0f, fbStep = 0.0f, injG = 0.0f, injStep = 0.0f, outG = 1.0f, outStep = 0.0f;
-    float combC = 0.9f, combMix = 0.0f, filterNorm = 1.0f, tapGain = 1.0f;
+    float combC = 0.9f, combMix = 0.0f, resAmt = 0.0f, filterNorm = 1.0f, tapGain = 1.0f;
     float respire = 0.0f, envFollow = 0.0f, envAtk = 0.01f, envRel = 0.0001f, respSm = 0.0f;
     int pitchWindow = 2000;
     int filterType = 0;

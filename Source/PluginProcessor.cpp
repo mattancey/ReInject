@@ -235,8 +235,10 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
     // ------------------------------------------------ filtres + resonateurs accordes
     filterType = juce::jlimit (0, 2, (int) pFType->load());
     const float modOct = 3.0f * (pLfoCut->load() * lfo[0] + pRndCut->load() * rndVal + pSeqCut->load() * seqBi);
-    const float Q = 0.6f + 6.0f * sRes * sRes;
-    filterNorm = (runaway || filterType == 2) ? 1.0f : 1.0f / std::max (1.0f, Q);
+    // LP / HP : filtre doux (Q = 0.707) + pic de resonance ajoute. BP : la resonance resserre la bande.
+    const float Q = filterType == 2 ? 0.7f + 8.0f * sRes * sRes : 0.7071f;
+    resAmt = sRes;
+    filterNorm = (runaway || filterType == 2) ? 1.0f : 1.0f / std::max (1.0f, std::sqrt (0.5f + sRes * sRes));
     combC = 0.6f + 0.37f * sRes;           // resonance du peigne (normalise : gain max = 1)
     combMix = juce::jlimit (0.0f, 1.0f, sComb);
 
@@ -301,7 +303,7 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
         rotS = std::sin (theta);
     }
     limitL = 1.0f / (1.0f + 4.0f * sDrive);
-    tapGain = juce::jmin (4.0f, 1.0f / filterNorm) * juce::jmin (3.0f, std::sqrt (1.0f / limitL));
+    tapGain = (1.0f / filterNorm) * juce::jmin (3.0f, std::sqrt (1.0f / limitL));
     respire = freeze ? 0.0f : respSm;
 
     const float fbTarget = freeze ? (runaway ? 1.0f : 0.9995f)
@@ -427,7 +429,7 @@ void ReInjectAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
                 // 2) filtre (passe-bas / haut / bande) en parallele avec le resonateur accorde (peigne)
                 combDelaySm[(size_t) i] += 0.004f * (combDelay[(size_t) i] - combDelaySm[(size_t) i]);
                 const float fcomb = combs[(size_t) i].process (ps, combDelaySm[(size_t) i], combC);
-                const float fsvf  = svf[(size_t) i].process (ps, filterType) * filterNorm;
+                const float fsvf  = svf[(size_t) i].process (ps, filterType, resAmt) * filterNorm;
                 const float f = fsvf + combMix * (fcomb - fsvf);
 
                 const float sp = spec[(size_t) i].process (f);                 // boucle spectrale

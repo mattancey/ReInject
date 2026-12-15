@@ -137,8 +137,10 @@ struct SVF
         a3 = g * a2;
     }
 
-    // type : 0 = LP, 1 = HP, 2 = BP
-    inline float process (float v0, int type) noexcept
+    // type : 0 = LP, 1 = HP, 2 = BP.
+    // Resonance = un pic passe-bande (gain 1 au centre) AJOUTE au filtre : la bande passante garde son niveau,
+    // donc la resonance ne "vide" plus la boucle de son energie.
+    inline float process (float v0, int type, float resAmt = 0.0f) noexcept
     {
         const float v3 = v0 - ic2;
         const float v1 = a1 * ic1 + a2 * v3;
@@ -146,9 +148,10 @@ struct SVF
         ic1 = 2.0f * v1 - ic1;
         ic2 = 2.0f * v2 - ic2;
 
-        if (type == 0) return v2;                 // LP
-        if (type == 1) return v0 - k * v1 - v2;   // HP
-        return k * v1;                            // BP (gain unitaire au centre)
+        const float bp = k * v1;
+        if (type == 0) return v2 + resAmt * bp;                  // LP + pic
+        if (type == 1) return (v0 - k * v1 - v2) + resAmt * bp;  // HP + pic
+        return bp;                                               // BP
     }
 
     float g = 0.0f, k = 1.0f, a1 = 0.0f, a2 = 0.0f, a3 = 0.0f;
