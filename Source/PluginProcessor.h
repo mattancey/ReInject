@@ -60,6 +60,7 @@ private:
     std::atomic<float>* pFreeze = nullptr; std::atomic<float>* pRunaway = nullptr; std::atomic<float>* pPanic = nullptr;
     std::atomic<float>* pMorph = nullptr;
     std::atomic<float>* pPattern = nullptr; std::atomic<float>* pChord = nullptr; std::atomic<float>* pQuant = nullptr;
+    std::atomic<float>* pSeqOn = nullptr; std::atomic<float>* pLfoOn = nullptr; std::atomic<float>* pRndOn = nullptr; std::atomic<float>* pWidth = nullptr;
     std::atomic<float>* pDrift = nullptr; std::atomic<float>* pRespire = nullptr; std::atomic<float>* pGate = nullptr;
     std::atomic<float>* pScene[ids::kNumScenes][ids::kNumSceneParams] {};
     std::atomic<float>* pSeqDiv = nullptr; std::atomic<float>* pSeqLen = nullptr; std::atomic<float>* pSeqGlide = nullptr;
@@ -78,6 +79,7 @@ private:
     std::array<rj::DelayLine, rj::kNumLines> delays;
     std::array<rj::Comb, rj::kNumLines> combs;
     std::array<rj::PitchShifter, rj::kNumLines> pitchers;
+    std::array<rj::AllPass, rj::kNumLines> ap1, ap2;
     std::array<rj::SVF, rj::kNumLines> svf;
     std::array<rj::SpectralStage, rj::kNumLines> spec;
     std::array<float, rj::kNumLines> dcX {}, dcY {};
@@ -88,10 +90,11 @@ private:
                                      pitchRatio {}, pitchMix {};
     std::array<double, rj::kNumLines> driftPh {};
     float dtCoef = 0.001f;
-    float rotC = 1.0f, rotS = 0.0f, limitL = 1.0f, fbG = 0.0f, fbStep = 0.0f, injG = 0.0f, injStep = 0.0f, outG = 1.0f, outStep = 0.0f;
+    float rotC = 1.0f, rotS = 0.0f, limitL = 1.0f, apG = 0.0f, holdMixV = 1.0f, injG = 0.0f, injStep = 0.0f, outG = 1.0f, outStep = 0.0f;
     float combC = 0.9f, combMix = 0.0f, resAmt = 0.0f, filterNorm = 1.0f, tapGain = 1.0f;
     float respire = 0.0f, envFollow = 0.0f, envAtk = 0.01f, envRel = 0.0001f, respSm = 0.0f;
     int pitchWindow = 2000;
+    std::array<float, rj::kNumLines> fbGi {}, fbStepi {}, panL {}, panR {};
     int filterType = 0;
 
     // valeurs lissees des parametres de scene

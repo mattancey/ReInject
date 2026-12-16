@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <array>
 #include <functional>
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -32,12 +33,13 @@ private:
     struct Combo  { juce::ComboBox box;  juce::Label label; std::unique_ptr<ComboAtt> att; };
     struct Toggle { juce::TextButton button; std::unique_ptr<ButtonAtt> att; };
 
-    void addKnob   (const juce::String& id, const juce::String& text, juce::Colour colour, int x, int y);
+    void addKnob   (const juce::String& id, const juce::String& text, juce::Colour colour, int x, int y, int w = 70);
     void addCombo  (const juce::String& id, const juce::String& text, int x, int y, int w);
     void addToggle (const juce::String& id, const juce::String& text, juce::Colour colour, int x, int y, int w, int h);
     void addStep   (int index, int x, int y, int w, int h);
     void drawSection (juce::Graphics& g, juce::Rectangle<int> r, const juce::String& title);
     void timerCallback() override;
+    void refreshActiveStates();
 
     static constexpr int kW = 1000;
     static constexpr int kH = 862;
@@ -53,6 +55,9 @@ private:
     std::array<juce::Rectangle<int>, ids::kNumSteps> stepRects;
     juce::TextButton panicButton { "PANIC" };
     std::array<juce::TextButton, ids::kNumScenes> sceneButtons;
+
+    std::map<juce::String, Knob*>  knobById;
+    std::map<juce::String, Combo*> comboById;
 
     int lastStep = -1, lastRoot = -1;
     float lastMorph = -1.0f;

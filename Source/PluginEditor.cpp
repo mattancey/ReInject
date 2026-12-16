@@ -37,16 +37,18 @@ ReInjectEditor::ReInjectEditor (ReInjectAudioProcessor& p)
 
     // ------------------------------------------------ GLOBAL
     const int gy = 56;
-    addKnob ("mix",     "Mix",         kTeal,   20 + 70 * 0, gy);
-    addKnob ("out",     "Sortie",      kTeal,   20 + 70 * 1, gy);
-    addKnob ("inject",  "Injection",   kTeal,   20 + 70 * 2, gy);
-    addKnob ("time",    "Temps libre", kTeal,   20 + 70 * 3, gy);
-    addKnob ("drift",   "Derive",      kViolet, 20 + 70 * 4, gy);
-    addKnob ("respire", "Respiration", kViolet, 20 + 70 * 5, gy);
-    addKnob ("gate",    "Gate spectre", kYellow, 20 + 70 * 6, gy);
-    addKnob ("tilt",    "Tilt spectre", kYellow, 20 + 70 * 7, gy);
-    addKnob ("holdlo",  "Gel bas",     kYellow, 20 + 70 * 8, gy);
-    addKnob ("holdhi",  "Gel haut",    kYellow, 20 + 70 * 9, gy);
+    const int kw = 64;
+    addKnob ("mix",     "Mix",          kTeal,   20 + kw * 0, gy, kw);
+    addKnob ("out",     "Sortie",       kTeal,   20 + kw * 1, gy, kw);
+    addKnob ("inject",  "Injection",    kTeal,   20 + kw * 2, gy, kw);
+    addKnob ("time",    "Temps libre",  kTeal,   20 + kw * 3, gy, kw);
+    addKnob ("width",   "Largeur",      kTeal,   20 + kw * 4, gy, kw);
+    addKnob ("drift",   "Derive",       kViolet, 20 + kw * 5, gy, kw);
+    addKnob ("respire", "Respiration",  kViolet, 20 + kw * 6, gy, kw);
+    addKnob ("gate",    "Gate spectre", kYellow, 20 + kw * 7, gy, kw);
+    addKnob ("tilt",    "Tilt spectre", kYellow, 20 + kw * 8, gy, kw);
+    addKnob ("holdlo",  "Gel bas",      kYellow, 20 + kw * 9, gy, kw);
+    addKnob ("holdhi",  "Gel haut",     kYellow, 20 + kw * 10, gy, kw);
 
     addCombo ("div",     "Division (sync)", 740, gy,      110);
     addCombo ("pattern", "Polyrythme",      860, gy,      110);
@@ -57,11 +59,11 @@ ReInjectEditor::ReInjectEditor (ReInjectAudioProcessor& p)
     addToggle ("sync",    "Sync tempo", kTeal,   20,  ty, 96, 28);
     addToggle ("freeze",  "FREEZE",     kViolet, 124, ty, 96, 28);
     addToggle ("runaway", "Runaway",    kOrange, 228, ty, 96, 28);
-    addToggle ("quant",   "Notes justes", kYellow, 332, ty, 110, 28);
+    addToggle ("quant",   "Notes justes", kYellow, 324, ty, 106, 28);
 
     panicButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff7a1f2e));
     panicButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
-    panicButton.setBounds (452, ty, 96, 28);
+    panicButton.setBounds (436, ty, 80, 28);
     panicButton.setTooltip ("Vide completement la boucle de feedback");
     panicButton.onClick = [this]
     {
@@ -69,6 +71,11 @@ ReInjectEditor::ReInjectEditor (ReInjectAudioProcessor& p)
             prm->setValueNotifyingHost (prm->getValue() > 0.5f ? 0.0f : 1.0f);   // tout changement = vidage
     };
     root.addAndMakeVisible (panicButton);
+
+    // interrupteurs des 3 modulations
+    addToggle ("seqon", "SEQUENCEUR", kRose,   532, ty, 108, 28);
+    addToggle ("lfoon", "LFO",        kTeal,   646, ty, 64,  28);
+    addToggle ("rndon", "RANDOM",     kOrange, 716, ty, 84,  28);
 
     // ------------------------------------------------ SCENES
     for (int s = 0; s < ids::kNumScenes; ++s)
@@ -166,10 +173,10 @@ ReInjectEditor::ReInjectEditor (ReInjectAudioProcessor& p)
             static const char* names[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
             const int midi = proc.rootMidi.load();
             g.setColour (kYellow);
-            g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-            g.drawText (juce::String ("Racine du resonateur : ") + names[((midi % 12) + 12) % 12] + juce::String (midi / 12 - 1)
-                            + (proc.apvts.getRawParameterValue ("quant")->load() > 0.5f ? "  (notes justes)" : "  (libre)"),
-                        566, 148, 400, 28, juce::Justification::centredLeft);
+            g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+            g.drawText (juce::String ("Racine : ") + names[((midi % 12) + 12) % 12] + juce::String (midi / 12 - 1)
+                            + (proc.apvts.getRawParameterValue ("quant")->load() > 0.5f ? " (juste)" : " (libre)"),
+                        806, 148, 186, 28, juce::Justification::centredLeft);
         }
 
         // pas du sequenceur
@@ -206,6 +213,8 @@ void ReInjectEditor::resized()
 
 void ReInjectEditor::timerCallback()
 {
+    refreshActiveStates();
+
     const int cur = proc.currentStep.load();
     if (cur != lastStep)
     {
@@ -224,7 +233,7 @@ void ReInjectEditor::timerCallback()
     if (rootNote != lastRoot)
     {
         lastRoot = rootNote;
-        root.repaint (560, 144, 430, 36);
+        root.repaint (800, 144, 190, 36);
     }
 }
 
@@ -240,26 +249,27 @@ void ReInjectEditor::drawSection (juce::Graphics& g, juce::Rectangle<int> r, con
     g.drawText (title, r.getX() + 10, r.getY() + 2, r.getWidth() - 20, 14, juce::Justification::centredLeft);
 }
 
-void ReInjectEditor::addKnob (const juce::String& id, const juce::String& text, juce::Colour colour, int x, int y)
+void ReInjectEditor::addKnob (const juce::String& id, const juce::String& text, juce::Colour colour, int x, int y, int w)
 {
     auto k = std::make_unique<Knob>();
 
     k->slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-    k->slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 66, 14);
+    k->slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, w - 4, 14);
     k->slider.setColour (juce::Slider::rotarySliderFillColourId, colour);
     k->slider.setColour (juce::Slider::thumbColourId, colour);
-    k->slider.setBounds (x, y + 14, 70, 66);
+    k->slider.setBounds (x, y + 14, w, 66);
     k->slider.setDoubleClickReturnValue (true, proc.apvts.getParameter (id)->convertFrom0to1 (
                                                    proc.apvts.getParameter (id)->getDefaultValue()));
 
     k->label.setText (text, juce::dontSendNotification);
     k->label.setJustificationType (juce::Justification::centred);
     k->label.setFont (juce::FontOptions (11.0f));
-    k->label.setBounds (x - 4, y, 78, 14);
+    k->label.setBounds (x - 4, y, w + 8, 14);
 
     root.addAndMakeVisible (k->slider);
     root.addAndMakeVisible (k->label);
     k->att = std::make_unique<SliderAtt> (proc.apvts, id, k->slider);
+    knobById[id] = k.get();
     knobs.push_back (std::move (k));
 }
 
@@ -278,6 +288,7 @@ void ReInjectEditor::addCombo (const juce::String& id, const juce::String& text,
     root.addAndMakeVisible (c->box);
     root.addAndMakeVisible (c->label);
     c->att = std::make_unique<ComboAtt> (proc.apvts, id, c->box);
+    comboById[id] = c.get();
     combos.push_back (std::move (c));
 }
 
@@ -309,4 +320,47 @@ void ReInjectEditor::addStep (int index, int x, int y, int w, int h)
     root.addAndMakeVisible (k->slider);
     k->att = std::make_unique<SliderAtt> (proc.apvts, ids::step (index), k->slider);
     stepSliders[(size_t) index] = std::move (k);
+}
+
+void ReInjectEditor::refreshActiveStates()
+{
+    auto flag = [this] (const char* id) { return proc.apvts.getRawParameterValue (id)->load() > 0.5f; };
+    auto dimKnob = [this] (const char* id, bool active, const char* inactiveText = nullptr, const char* activeText = nullptr)
+    {
+        if (auto it = knobById.find (id); it != knobById.end())
+        {
+            it->second->slider.setAlpha (active ? 1.0f : 0.3f);
+            it->second->label.setAlpha (active ? 1.0f : 0.5f);
+            if (inactiveText != nullptr)
+                it->second->label.setText (active ? activeText : inactiveText, juce::dontSendNotification);
+        }
+    };
+    auto dimCombo = [this] (const char* id, bool active, const char* inactiveText = nullptr, const char* activeText = nullptr)
+    {
+        if (auto it = comboById.find (id); it != comboById.end())
+        {
+            it->second->box.setAlpha (active ? 1.0f : 0.3f);
+            it->second->label.setAlpha (active ? 1.0f : 0.5f);
+            if (inactiveText != nullptr)
+                it->second->label.setText (active ? activeText : inactiveText, juce::dontSendNotification);
+        }
+    };
+
+    const bool sync = flag ("sync");
+    dimKnob ("time", ! sync, "inactif (sync)", "Temps libre");
+    dimCombo ("div", sync, "inactive (libre)", "Division (sync)");
+
+    const bool lfoOn = flag ("lfoon"), lfoSync = flag ("lfosync");
+    for (auto* id : { "lfocut", "lfoshift", "lfotime", "lfomorph" }) dimKnob (id, lfoOn);
+    dimKnob ("lforate", lfoOn && ! lfoSync);
+    dimCombo ("lfodiv", lfoOn && lfoSync);
+    dimCombo ("lfoshape", lfoOn);
+
+    const bool rndOn = flag ("rndon");
+    for (auto* id : { "rndrate", "rndcut", "rndshift", "rndtime", "rndmorph" }) dimKnob (id, rndOn);
+
+    const bool seqOn = flag ("seqon");
+    for (auto* id : { "seqlen", "seqglide", "seqgate", "seqout", "seqcut", "seqshift" }) dimKnob (id, seqOn);
+    dimCombo ("seqdiv", seqOn);
+    for (auto& s : stepSliders) if (s != nullptr) s->slider.setAlpha (seqOn ? 1.0f : 0.3f);
 }

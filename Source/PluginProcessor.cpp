@@ -43,6 +43,7 @@ ReInjectAudioProcessor::ReInjectAudioProcessor()
     pSync = P ("sync"); pDiv = P ("div"); pTime = P ("time");
     pFType = P ("ftype"); pTilt = P ("tilt"); pHoldLo = P ("holdlo"); pHoldHi = P ("holdhi");
     pPattern = P ("pattern"); pChord = P ("chord"); pQuant = P ("quant");
+    pSeqOn = P ("seqon"); pLfoOn = P ("lfoon"); pRndOn = P ("rndon"); pWidth = P ("width");
     pDrift = P ("drift"); pRespire = P ("respire"); pGate = P ("gate");
     pFreeze = P ("freeze"); pRunaway = P ("runaway"); pPanic = P ("panic"); pMorph = P ("morph");
 
@@ -81,6 +82,10 @@ void ReInjectAudioProcessor::prepareToPlay (double sampleRate, int)
         combs[(size_t) i].prepare ((int) (sr / 20.0) + 16);
         spec[(size_t) i].prepare (sr);
         pitchers[(size_t) i].prepare (pitchWindow);
+        static const double apMs1[4] = { 5.3, 5.9, 6.7, 7.3 };
+        static const double apMs2[4] = { 8.9, 10.1, 11.3, 12.7 };
+        ap1[(size_t) i].prepare ((int) (apMs1[i] * 0.001 * sr));
+        ap2[(size_t) i].prepare ((int) (apMs2[i] * 0.001 * sr));
     }
 
     dtCoef = 1.0f - std::exp (-1.0f / (0.08f * (float) sr));
@@ -99,6 +104,8 @@ void ReInjectAudioProcessor::clearAll()
         delays[(size_t) i].clear();
         combs[(size_t) i].clear();
         pitchers[(size_t) i].clear();
+        ap1[(size_t) i].clear();
+        ap2[(size_t) i].clear();
         svf[(size_t) i].reset();
         spec[(size_t) i].reset();
         dcX[(size_t) i] = 0.0f;
@@ -124,7 +131,11 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
     const float tau = 0.001f + glide * glide * 0.25f;
     const float seqCoef = 1.0f - std::exp (-(float) dt / tau);
     if (firstTick) seqSm = stepTarget; else seqSm += seqCoef * (stepTarget - seqSm);
-    const float seqBi = 2.0f * seqSm - 1.0f;
+    const bool seqOn = pSeqOn->load() > 0.5f;
+    const bool lfoOn = pLfoOn->load() > 0.5f;
+    const bool rndOn = pRndOn->load() > 0.5f;
+    const float seqBi  = seqOn ? 2.0f * seqSm - 1.0f : 0.0f;
+    const float seqLow = seqOn ? 1.0f - seqSm : 0.0f;       // 0 = pas de gate quand le sequenceur est coupe
 
     // ------------------------------------------------ LFO
     double lfoPhase;
@@ -138,7 +149,7 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
     const int shape = (int) pLfoShape->load();
     std::array<float, rj::kNumLines> lfo {};
     for (int i = 0; i < rj::kNumLines; ++i)
-        lfo[(size_t) i] = lfoShapeValue (shape, lfoPhase + 0.25 * i, i);
+        lfo[(size_t) i] = lfoOn ? lfoShapeValue (shape, lfoPhase + 0.25 * i, i) : 0.0f;
 
     // ------------------------------------------------ random walk
     {
@@ -148,9 +159,10 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
         if (rndVal < -1.0f) rndVal = -2.0f - rndVal;
         rndVal = juce::jlimit (-1.0f, 1.0f, rndVal);
     }
+    const float rndEff = rndOn ? rndVal : 0.0f;
 
     // ------------------------------------------------ morph entre scenes
-    float morph = pMorph->load() + 1.5f * (pLfoMorph->load() * lfo[0] + pRndMorph->load() * rndVal);
+    float morph = pMorph->load() + 1.5f * (pLfoMorph->load() * lfo[0] + pRndMorph->load() * rndEff);
     morph = juce::jlimit (0.0f, 3.0f, morph);
     morphPos.store (morph);
     const int sa = juce::jmin (2, (int) morph);
@@ -185,7 +197,7 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
     const bool freeze  = pFreeze->load() > 0.5f;
 
     // ------------------------------------------------ derive lente (chaque ligne a sa propre vitesse -> phasing hypnotique)
-    static const double driftRate[4] = { 0.071, 0.113, 0.137, 0.173 };
+    static const double driftRate[4] = { 0.13, 0.19, 0.23, 0.31 };
     const float drift = pDrift->load();
     std::array<float, rj::kNumLines> driftVal {};
     for (int i = 0; i < rj::kNumLines; ++i)
@@ -213,14 +225,15 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
 
     const float* ratios = ids::patternRatios[juce::jlimit (0, 4, (int) pPattern->load())];
     const float timeMod = 0.025f * (float) sr;      // +/- 25 ms (LFO / random)
-    const float driftMod = 0.008f * (float) sr;     // +/- 8 ms (derive)
+    const float driftMod = 0.030f * (float) sr;     // +/- 30 ms (derive) : ondulation de hauteur et phasing audibles
     for (int i = 0; i < rj::kNumLines; ++i)
     {
         const float ratio = 1.0f + sSpread * (ratios[i] - 1.0f);
-        const float target = (float) (T * (double) ratio * sr) - (float) rj::kFFTSize - pitchLat[i];   // on retire les latences
+        const float target = (float) (T * (double) ratio * sr) - (float) rj::kFFTSize - pitchLat[i]
+                              - (float) (ap1[(size_t) i].D + ap2[(size_t) i].D);   // on retire les latences (FFT, shimmer, diffusion)
         dtTarget[(size_t) i] = juce::jlimit (32.0f, maxDelaySamples - 2000.0f, target);
 
-        const float mt = (pLfoTime->load() * lfo[(size_t) i] + pRndTime->load() * rndVal) * timeMod
+        const float mt = (pLfoTime->load() * lfo[(size_t) i] + pRndTime->load() * rndEff) * timeMod
                          + drift * driftVal[(size_t) i] * driftMod;
         if (firstTick)
         {
@@ -234,7 +247,7 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
 
     // ------------------------------------------------ filtres + resonateurs accordes
     filterType = juce::jlimit (0, 2, (int) pFType->load());
-    const float modOct = 3.0f * (pLfoCut->load() * lfo[0] + pRndCut->load() * rndVal + pSeqCut->load() * seqBi);
+    const float modOct = 3.0f * (pLfoCut->load() * lfo[0] + pRndCut->load() * rndEff + pSeqCut->load() * seqBi);
     // LP / HP : filtre doux (Q = 0.707) + pic de resonance ajoute. BP : la resonance resserre la bande.
     const float Q = filterType == 2 ? 0.7f + 8.0f * sRes * sRes : 0.7071f;
     resAmt = sRes;
@@ -258,10 +271,11 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
     for (int i = 0; i < rj::kNumLines; ++i)
     {
         const float fc = juce::jlimit (20.0f, 0.45f * (float) sr,
-                                       sCut * std::exp2 (modOct + sSpread * cutOff[i] + drift * 0.6f * driftVal[(size_t) i]));
+                                       sCut * std::exp2 (modOct + sSpread * cutOff[i] + drift * 1.0f * driftVal[(size_t) i]));
         svf[(size_t) i].setCoefs (fc, Q, sr);
 
-        const float fcComb = juce::jlimit (20.0f, 0.4f * (float) sr, rootHz * std::exp2 (chord[i] / 12.0f));
+        const float fcComb = juce::jlimit (20.0f, 0.4f * (float) sr,
+                                           rootHz * std::exp2 ((chord[i] + drift * 0.5f * driftVal[(size_t) i]) / 12.0f));   // desaccord lent = battements
         combDelay[(size_t) i] = juce::jlimit (2.0f, (float) (sr / 20.0), (float) sr / fcComb);
         if (firstTick)
             combDelaySm[(size_t) i] = combDelay[(size_t) i];
@@ -269,7 +283,7 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
 
     // ------------------------------------------------ etage spectral
     const float shiftHz = juce::jlimit (-600.0f, 600.0f,
-        sShift + 200.0f * (pLfoShift->load() * lfo[0] + pRndShift->load() * rndVal + pSeqShift->load() * seqBi));
+        sShift + 200.0f * (pLfoShift->load() * lfo[0] + pRndShift->load() * rndEff + pSeqShift->load() * seqBi));
     const float binsPerHz = (float) rj::kFFTSize / (float) sr;
 
     static const float shiftOff[4] = { 0.0f, -2.0f, -0.5f, -1.5f };
@@ -277,9 +291,10 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
     float persist = 0.0f;
     if (sHold >= 0.001f)
     {
-        const float tau = 0.03f * std::pow (1000.0f, sHold);
+        const float tau = 0.03f * std::pow (270.0f, sHold);
         persist = juce::jmin (0.9999f, std::exp (-(float) rj::kHop / ((float) sr * tau)));
     }
+    holdMixV = sHold < 0.001f ? 0.0f : juce::jmin (1.0f, 0.15f + 0.85f * sHold);
     const int holdLo = (int) (pHoldLo->load() * binsPerHz);
     const int holdHi = (int) (pHoldHi->load() * binsPerHz);
 
@@ -291,6 +306,7 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
         sp.gate = pGate->load();
         sp.tilt = pTilt->load();
         sp.persist = persist;
+        sp.holdMix = holdMixV;
         sp.holdLo = holdLo;
         sp.holdHi = holdHi;
         spec[(size_t) i].setParams (sp);
@@ -301,24 +317,47 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
         const float theta = sDens * 0.78539816f;
         rotC = std::cos (theta);
         rotS = std::sin (theta);
+        apG = 0.78f * sDens;                // diffusion : fond les attaques en nuage
     }
     limitL = 1.0f / (1.0f + 4.0f * sDrive);
     tapGain = (1.0f / filterNorm) * juce::jmin (3.0f, std::sqrt (1.0f / limitL));
     respire = freeze ? 0.0f : respSm;
+    {   // chaque ligne a sa place dans le champ stereo (largeur = 0 : tout au centre, le rythme s'entend purement en temps)
+        static const float panPos[4] = { -1.0f, 1.0f, -0.4f, 0.4f };
+        const float wdt = pWidth->load();
+        for (int i = 0; i < rj::kNumLines; ++i)
+        {
+            const float a = (juce::jlimit (-1.0f, 1.0f, panPos[i] * wdt) + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
+            panL[(size_t) i] = std::cos (a);
+            panR[(size_t) i] = std::sin (a);
+        }
+    }
 
-    const float fbTarget = freeze ? (runaway ? 1.0f : 0.9995f)
-                                  : sFb * (runaway ? 1.25f : 0.985f);      // mode stable : plafonne sous 1.0
-    const float injTarget = freeze ? 0.0f : pInject->load() * (1.0f - pSeqGate->load() * (1.0f - seqSm));
-    const float outTarget = 1.0f - pSeqOut->load() * (1.0f - seqSm);
+    // Feedback : le bouton regle la DUREE de decroissance (de 0,25 s a ~60 s, echelle exponentielle),
+    // quel que soit le tempo. Chaque ligne perd le meme nombre de dB PAR SECONDE.
+    std::array<float, rj::kNumLines> fbTarget {};
+    for (int i = 0; i < rj::kNumLines; ++i)
+    {
+        const float lineSec = juce::jmax (0.03f, (float) T * (1.0f + sSpread * (ratios[i] - 1.0f)));
+        const float rt60 = 0.25f * std::pow (240.0f, sFb);
+        float g = std::pow (10.0f, -3.0f * lineSec / rt60);
+        g *= juce::jlimit (0.0f, 1.0f, sFb / 0.04f);                       // 0 % = vraiment aucun feedback
+        g = juce::jmin (g, 0.985f);                                         // mode stable : plafonne sous 1.0
+        if (runaway) g *= 1.0f + 0.28f * sFb * sFb * sFb;                  // mode runaway : jusqu'a ~1.25
+        fbTarget[(size_t) i] = freeze ? (runaway ? 1.0f : 0.9995f) : g;
+    }
+    const float injTarget = freeze ? 0.0f : pInject->load() * (1.0f - pSeqGate->load() * seqLow);
+    const float outTarget = 1.0f - pSeqOut->load() * seqLow;
 
     if (firstTick)
     {
-        fbG = fbTarget; injG = injTarget; outG = outTarget;
-        fbStep = injStep = outStep = 0.0f;
+        for (int i = 0; i < rj::kNumLines; ++i) { fbGi[(size_t) i] = fbTarget[(size_t) i]; fbStepi[(size_t) i] = 0.0f; }
+        injG = injTarget; outG = outTarget;
+        injStep = outStep = 0.0f;
     }
     else
     {
-        fbStep  = (fbTarget  - fbG)  / nf;
+        for (int i = 0; i < rj::kNumLines; ++i) fbStepi[(size_t) i] = (fbTarget[(size_t) i] - fbGi[(size_t) i]) / nf;
         injStep = (injTarget - injG) / nf;
         outStep = (outTarget - outG) / nf;
     }
@@ -391,16 +430,15 @@ void ReInjectAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
             const int idx = done + s;
             const float inL = L[idx], inR = R[idx];
 
-            fbG += fbStep;
+            for (int i = 0; i < rj::kNumLines; ++i) fbGi[(size_t) i] += fbStepi[(size_t) i];
             injG += injStep;
             outG += outStep;
 
             // respiration : le feedback se ferme (ou s'ouvre) selon le niveau d'entree
             const float inLevel = juce::jmax (std::fabs (inL), std::fabs (inR));
             envFollow += (inLevel > envFollow ? envAtk : envRel) * (inLevel - envFollow);
-            const float e = juce::jmin (1.0f, envFollow * 4.0f);
+            const float e = juce::jmin (1.0f, envFollow * 6.0f);
             const float breath = respire >= 0.0f ? 1.0f - respire * e : 1.0f + respire * (1.0f - e);
-            const float fbEff = fbG * breath;
 
             float v[rj::kNumLines], m[rj::kNumLines];
             for (int i = 0; i < rj::kNumLines; ++i)
@@ -418,6 +456,8 @@ void ReInjectAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
                 m[0] = rotC * a0 - rotS * a2;  m[2] = rotS * a0 + rotC * a2;
                 m[1] = rotC * a1 - rotS * a3;  m[3] = rotS * a1 + rotC * a3;
             }
+            for (int i = 0; i < rj::kNumLines; ++i)       // diffusion (passe-tout) : la densite s'entend des le premier echo
+                m[i] = ap2[(size_t) i].process (ap1[(size_t) i].process (m[i], apG), apG);
 
             float wetL = 0.0f, wetR = 0.0f;
 
@@ -437,9 +477,10 @@ void ReInjectAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
 
                 // sortie : on entend filtre + spectre + drive des la premiere repetition
                 const float tap = s2 * tapGain;
-                if (i & 1) wetR += tap; else wetL += tap;
+                wetL += tap * panL[(size_t) i];
+                wetR += tap * panR[(size_t) i];
 
-                const float sa = s2 * fbEff;                                   // gain de boucle (plafonne)
+                const float sa = s2 * fbGi[(size_t) i] * breath;                                   // gain de boucle (plafonne)
                 const float y  = sa - dcX[(size_t) i] + dcR * dcY[(size_t) i]; // DC blocker
                 dcX[(size_t) i] = sa;
                 dcY[(size_t) i] = y;
@@ -448,8 +489,8 @@ void ReInjectAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
                 delays[(size_t) i].push (rj::satLimit (in * injG + y, 1.0f));  // reinjection protegee
             }
 
-            wetL = rj::satLimit (0.7f * wetL, 1.5f);
-            wetR = rj::satLimit (0.7f * wetR, 1.5f);
+            wetL = rj::satLimit (0.55f * wetL * breath, 1.5f);   // la respiration agit aussi sur le son de sortie
+            wetR = rj::satLimit (0.55f * wetR * breath, 1.5f);
 
             const float oL = (inL * dryG + wetL * outG * wetG) * outGain;
             const float oR = (inR * dryG + wetR * outG * wetG) * outGain;

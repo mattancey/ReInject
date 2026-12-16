@@ -83,6 +83,33 @@ struct Comb
 };
 
 
+
+//==============================================================================
+// Filtre passe-tout de Schroeder (gain exactement 1 a toutes les frequences : ne perd aucune energie).
+// Sert a "diffuser" : plus le coefficient est grand, plus les attaques nettes se fondent en nuage.
+struct AllPass
+{
+    void prepare (int delaySamples)
+    {
+        D = juce::jmax (1, delaySamples);
+        buf.assign ((size_t) D, 0.0f);
+        pos = 0;
+    }
+    void clear() { std::fill (buf.begin(), buf.end(), 0.0f); pos = 0; }
+
+    inline float process (float x, float g) noexcept
+    {
+        const float vd = buf[(size_t) pos];
+        const float v  = x + g * vd;
+        buf[(size_t) pos] = v;
+        if (++pos >= D) pos = 0;
+        return vd - g * v;
+    }
+
+    std::vector<float> buf;
+    int D = 1, pos = 0;
+};
+
 //==============================================================================
 // Pitch shifter temporel a deux tetes (effet "shimmer" dans la boucle).
 // En position neutre (mix = 0) il est completement transparent.
@@ -171,6 +198,7 @@ public:
         float gate      = 0.0f;  // seuil spectral relatif au pic 0..1
         float tilt      = 0.0f;  // -1..1 : <0 attenue les aigus, >0 attenue les graves
         float persist   = 0.0f;  // 0 = pas de gel, sinon persistance par trame (<1)
+        float holdMix   = 1.0f;  // intensite du gel (0 = aucun effet, 1 = gel complet)
         int   holdLo    = 0;     // bande concernee par la persistance (bins)
         int   holdHi    = kBins - 1;
     };
@@ -419,8 +447,8 @@ private:
                 {
                     holdRe[(size_t) k] = hr;
                     holdIm[(size_t) k] = hi_;
-                    re[(size_t) k] = hr;
-                    im[(size_t) k] = hi_;
+                    re[(size_t) k] = xr + p.holdMix * (hr - xr);
+                    im[(size_t) k] = xi + p.holdMix * (hi_ - xi);
                 }
             }
         }
