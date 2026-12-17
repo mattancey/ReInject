@@ -61,6 +61,7 @@ private:
     std::atomic<float>* pMorph = nullptr;
     std::atomic<float>* pPattern = nullptr; std::atomic<float>* pChord = nullptr; std::atomic<float>* pQuant = nullptr;
     std::atomic<float>* pSeqOn = nullptr; std::atomic<float>* pLfoOn = nullptr; std::atomic<float>* pRndOn = nullptr; std::atomic<float>* pWidth = nullptr;
+    std::atomic<float>* pFine = nullptr;
     std::atomic<float>* pDrift = nullptr; std::atomic<float>* pRespire = nullptr; std::atomic<float>* pGate = nullptr;
     std::atomic<float>* pScene[ids::kNumScenes][ids::kNumSceneParams] {};
     std::atomic<float>* pSeqDiv = nullptr; std::atomic<float>* pSeqLen = nullptr; std::atomic<float>* pSeqGlide = nullptr;
@@ -81,7 +82,9 @@ private:
     std::array<rj::PitchShifter, rj::kNumLines> pitchers;
     std::array<rj::AllPass, rj::kNumLines> ap1, ap2;
     std::array<rj::SVF, rj::kNumLines> svf;
-    std::array<rj::SpectralStage, rj::kNumLines> spec;
+    std::array<rj::SpectralStageT<10>, rj::kNumLines> specN;   // resolution "nette"  (1024 : precise dans le temps)
+    std::array<rj::SpectralStageT<11>, rj::kNumLines> specF;   // resolution "fine"   (2048 : precise en frequence)
+    bool fineMode = false, lastFine = false;
     std::array<float, rj::kNumLines> dcX {}, dcY {};
     float dcR = 0.999f;
 
@@ -91,7 +94,7 @@ private:
     std::array<double, rj::kNumLines> driftPh {};
     float dtCoef = 0.001f;
     float rotC = 1.0f, rotS = 0.0f, limitL = 1.0f, apG = 0.0f, holdMixV = 1.0f, injG = 0.0f, injStep = 0.0f, outG = 1.0f, outStep = 0.0f;
-    float combC = 0.9f, combMix = 0.0f, resAmt = 0.0f, filterNorm = 1.0f, tapGain = 1.0f;
+    float wetNorm = 3.0f, combC = 0.9f, combMix = 0.0f, resAmt = 0.0f, filterNorm = 1.0f, tapGain = 1.0f;
     float respire = 0.0f, envFollow = 0.0f, envAtk = 0.01f, envRel = 0.0001f, respSm = 0.0f;
     int pitchWindow = 2000;
     std::array<float, rj::kNumLines> fbGi {}, fbStepi {}, panL {}, panR {};

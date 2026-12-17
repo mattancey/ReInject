@@ -40,6 +40,9 @@ private:
     void drawSection (juce::Graphics& g, juce::Rectangle<int> r, const juce::String& title);
     void timerCallback() override;
     void refreshActiveStates();
+    void randomiseScene();
+    void undoRandomise();
+    int selectedScene() const;
 
     static constexpr int kW = 1000;
     static constexpr int kH = 862;
@@ -54,6 +57,10 @@ private:
     std::array<std::unique_ptr<Knob>, ids::kNumSteps> stepSliders;
     std::array<juce::Rectangle<int>, ids::kNumSteps> stepRects;
     juce::TextButton panicButton { "PANIC" };
+    juce::TextButton randomButton { "ALEATOIRE" };
+    juce::TextButton undoButton { "Annuler" };
+    std::array<float, ids::kNumSceneParams> undoValues {};
+    int undoScene = -1;
     std::array<juce::TextButton, ids::kNumScenes> sceneButtons;
 
     std::map<juce::String, Knob*>  knobById;

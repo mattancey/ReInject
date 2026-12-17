@@ -186,51 +186,59 @@ struct SVF
 };
 
 //==============================================================================
+struct SpectralParams
+{
+    float shiftBins = 0.0f;  // decalage de frequence en "bins" (1 bin ~ sr/1024 Hz)
+    float smear     = 0.0f;  // flou spectral 0..1
+    float gate      = 0.0f;  // seuil spectral relatif au pic 0..1
+    float tilt      = 0.0f;  // -1..1 : <0 attenue les aigus, >0 attenue les graves
+    float persist   = 0.0f;  // 0 = pas de gel, sinon persistance par trame (<1)
+    float holdMix   = 1.0f;  // intensite du gel (0 = aucun effet, 1 = gel complet)
+    int   holdLo    = 0;     // bande concernee par la persistance (bins)
+    int   holdHi    = 1 << 20;
+};
+
+//==============================================================================
 // Etage spectral (STFT 1024 points, recouvrement x4) place DANS la boucle.
 // Latence fixe = kFFTSize echantillons (compensee dans les temps de retard).
-class SpectralStage
+template <int Order>
+class SpectralStageT
 {
 public:
-    struct Params
-    {
-        float shiftBins = 0.0f;  // decalage de frequence en "bins" (1 bin ~ sr/1024 Hz)
-        float smear     = 0.0f;  // flou spectral 0..1
-        float gate      = 0.0f;  // seuil spectral relatif au pic 0..1
-        float tilt      = 0.0f;  // -1..1 : <0 attenue les aigus, >0 attenue les graves
-        float persist   = 0.0f;  // 0 = pas de gel, sinon persistance par trame (<1)
-        float holdMix   = 1.0f;  // intensite du gel (0 = aucun effet, 1 = gel complet)
-        int   holdLo    = 0;     // bande concernee par la persistance (bins)
-        int   holdHi    = kBins - 1;
-    };
+    using Params = SpectralParams;
 
-    SpectralStage() : fft (kFFTOrder) {}
+    static constexpr int N = 1 << Order;
+    static constexpr int H = N / 4;
+    static constexpr int B = N / 2 + 1;
+
+    SpectralStageT() : fft (Order) {}
 
     void prepare (double sampleRate = 48000.0)
     {
         agcCoef = 1.0f - std::exp (-1.0f / (0.1f * (float) sampleRate));
-        for (int n = 0; n < kFFTSize; ++n)
-            window[(size_t) n] = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) n / (float) kFFTSize);
+        for (int n = 0; n < N; ++n)
+            window[(size_t) n] = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) n / (float) N);
 
         float s = 0.0f;
         for (int m = 0; m < 4; ++m)
         {
-            const float w = window[(size_t) (m * kHop)];
+            const float w = window[(size_t) (m * H)];
             s += w * w;
         }
         ola = 1.0f / s;
 
-        for (int k = 0; k < kBins; ++k)
+        for (int k = 0; k < B; ++k)
             logPos[(size_t) k] = juce::jlimit (0.0f, 1.0f,
-                                               std::log2 (1.0f + (float) k) / std::log2 (1.0f + (float) (kBins - 1)));
+                                               std::log2 (1.0f + (float) k) / std::log2 (1.0f + (float) (B - 1)));
 
         // Calibration de l'echelle de la FFT inverse (pour ne pas dependre du moteur FFT)
-        std::vector<float> a ((size_t) kFFTSize * 2, 0.0f), b;
+        std::vector<float> a ((size_t) N * 2, 0.0f), b;
         a[3] = 1.0f; a[17] = 0.5f; a[100] = -0.3f; a[400] = 0.8f;
         b = a;
         fft.performRealOnlyForwardTransform (b.data(), true);
         fft.performRealOnlyInverseTransform (b.data());
         double num = 0.0, den = 0.0;
-        for (int n = 0; n < kFFTSize; ++n)
+        for (int n = 0; n < N; ++n)
         {
             num += (double) a[(size_t) n] * a[(size_t) n];
             den += (double) a[(size_t) n] * b[(size_t) n];
@@ -257,13 +265,13 @@ public:
 
     inline float process (float x) noexcept
     {
-        const float xOld = inBuf[(size_t) pos];     // echantillon d'il y a exactement kFFTSize echantillons
+        const float xOld = inBuf[(size_t) pos];     // echantillon d'il y a exactement N echantillons
         inBuf[(size_t) pos] = x;
         float y = outBuf[(size_t) pos];
         outBuf[(size_t) pos] = 0.0f;
-        pos = (pos + 1) & (kFFTSize - 1);
+        pos = (pos + 1) & (N - 1);
 
-        if (++hopCount >= kHop)
+        if (++hopCount >= H)
         {
             hopCount = 0;
             processFrame();
@@ -285,14 +293,14 @@ private:
     {
         float* d = fftData.data();
 
-        for (int n = 0; n < kFFTSize; ++n)
-            d[n] = inBuf[(size_t) ((pos + n) & (kFFTSize - 1))] * window[(size_t) n];
-        for (int n = kFFTSize; n < 2 * kFFTSize; ++n)
+        for (int n = 0; n < N; ++n)
+            d[n] = inBuf[(size_t) ((pos + n) & (N - 1))] * window[(size_t) n];
+        for (int n = N; n < 2 * N; ++n)
             d[n] = 0.0f;
 
         fft.performRealOnlyForwardTransform (d, true);
 
-        for (int k = 0; k < kBins; ++k)
+        for (int k = 0; k < B; ++k)
         {
             re[(size_t) k] = d[2 * k];
             im[(size_t) k] = d[2 * k + 1];
@@ -308,11 +316,11 @@ private:
 
         if (std::fabs (p.shiftBins) > 1.0e-4f)
         {
-            for (int k = 0; k < kBins; ++k)
+            for (int k = 0; k < B; ++k)
             {
                 const float src = (float) k - p.shiftBins;
                 float xr = 0.0f, xi = 0.0f;
-                if (src >= 0.0f && src < (float) (kBins - 1))
+                if (src >= 0.0f && src < (float) (B - 1))
                 {
                     const int   i0 = (int) src;
                     const float fr = src - (float) i0;
@@ -329,7 +337,7 @@ private:
         // rotation de phase accumulee (identite quand phaseAcc = 0)
         if (std::fabs (phaseAcc) > 1.0e-6)
         {
-            for (int k = 0; k < kBins; ++k)
+            for (int k = 0; k < B; ++k)
             {
                 const float a = re[(size_t) k], b = im[(size_t) k];
                 re[(size_t) k] = a * cr - b * ci;
@@ -344,7 +352,7 @@ private:
             const int R = juce::jmax (1, (int) std::lround (p.smear * 20.0f));
             float e0 = 0.0f;
             pre[0] = 0.0f;
-            for (int k = 0; k < kBins; ++k)
+            for (int k = 0; k < B; ++k)
             {
                 const float pw = re[(size_t) k] * re[(size_t) k] + im[(size_t) k] * im[(size_t) k];
                 pw0[(size_t) k] = pw;
@@ -355,15 +363,15 @@ private:
             if (e0 > 1.0e-12f)
             {
                 float e1 = 0.0f;
-                for (int k = 0; k < kBins; ++k)
+                for (int k = 0; k < B; ++k)
                 {
-                    const int lo = std::max (0, k - R), hi2 = std::min (kBins - 1, k + R);
+                    const int lo = std::max (0, k - R), hi2 = std::min (B - 1, k + R);
                     tr[(size_t) k] = (pre[(size_t) hi2 + 1] - pre[(size_t) lo]) / (float) (hi2 - lo + 1);
                     e1 += tr[(size_t) k];
                 }
                 const float norm = std::sqrt (e0 / std::max (e1, 1.0e-20f));
 
-                for (int k = 0; k < kBins; ++k)
+                for (int k = 0; k < B; ++k)
                 {
                     const float m0 = std::sqrt (pw0[(size_t) k]);
                     const float m1 = std::sqrt (tr[(size_t) k]) * norm;
@@ -385,21 +393,25 @@ private:
         }
 
         // ---- 3. Gate spectral (relatif au pic de la trame)
+        //      Seuil exprime en dB sous le pic : de -50 dB (bouton a 0, presque rien) a -6 dB (bouton a 100 %, il ne reste que les
+        //      partiels dominants). La courbe monte vite au debut puis ralentit : de la finesse sur toute la course du bouton.
+        //      Sous le seuil, les bins ne sont pas coupes net : ils sont attenues d'autant plus qu'ils sont faibles (pente douce).
         if (p.gate > 0.001f)
         {
             float peak2 = 0.0f;
-            for (int k = 0; k < kBins; ++k)
+            for (int k = 0; k < B; ++k)
                 peak2 = std::max (peak2, re[(size_t) k] * re[(size_t) k] + im[(size_t) k] * im[(size_t) k]);
 
-            const float thr  = 0.8f * p.gate;
-            const float thr2 = std::max (thr * thr * peak2, 1.0e-12f);
-            for (int k = 0; k < kBins; ++k)
+            const float thrDb = -50.0f + 44.0f * std::pow (p.gate, 0.7f);
+            const float thr2  = std::max (peak2 * std::pow (10.0f, thrDb * 0.1f), 1.0e-12f);
+            for (int k = 0; k < B; ++k)
             {
                 const float m2 = re[(size_t) k] * re[(size_t) k] + im[(size_t) k] * im[(size_t) k];
                 if (m2 < thr2)
                 {
-                    re[(size_t) k] = 0.0f;
-                    im[(size_t) k] = 0.0f;
+                    const float g = m2 / thr2;          // 0..1 : expandeur doux
+                    re[(size_t) k] *= g;
+                    im[(size_t) k] *= g;
                 }
             }
         }
@@ -408,7 +420,7 @@ private:
         if (std::fabs (p.tilt) > 0.001f)
         {
             const float t = p.tilt;
-            for (int k = 0; k < kBins; ++k)
+            for (int k = 0; k < B; ++k)
             {
                 const float lp = logPos[(size_t) k];
                 const float g  = 1.0f - std::fabs (t) * (t > 0.0f ? (1.0f - lp) : lp);
@@ -421,8 +433,8 @@ private:
         if (p.persist > 0.0f)
         {
             const float ps = p.persist;
-            const int lo = juce::jlimit (0, kBins - 1, p.holdLo);
-            const int hi = juce::jlimit (lo, kBins - 1, p.holdHi);
+            const int lo = juce::jlimit (0, B - 1, p.holdLo);
+            const int hi = juce::jlimit (lo, B - 1, p.holdHi);
             for (int k = lo; k <= hi; ++k)
             {
                 // phase du gel avance comme une sinusoide centree sur le bin : multiplication par i^k
@@ -460,8 +472,8 @@ private:
 
         // ---- Resynthese
         im[0] = 0.0f;
-        im[(size_t) (kBins - 1)] = 0.0f;
-        for (int k = 0; k < kBins; ++k)
+        im[(size_t) (B - 1)] = 0.0f;
+        for (int k = 0; k < B; ++k)
         {
             d[2 * k]     = re[(size_t) k];
             d[2 * k + 1] = im[(size_t) k];
@@ -470,17 +482,17 @@ private:
         fft.performRealOnlyInverseTransform (d);
 
         const float scale = ifftScale * ola;
-        for (int n = 0; n < kFFTSize; ++n)
-            outBuf[(size_t) ((pos + n) & (kFFTSize - 1))] += d[n] * window[(size_t) n] * scale;
+        for (int n = 0; n < N; ++n)
+            outBuf[(size_t) ((pos + n) & (N - 1))] += d[n] * window[(size_t) n] * scale;
     }
 
     juce::dsp::FFT fft;
     Params params;
 
-    std::array<float, kFFTSize> inBuf {}, outBuf {}, window {};
-    std::array<float, 2 * kFFTSize> fftData {};
-    std::array<float, kBins> re {}, im {}, tr {}, ti {}, holdRe {}, holdIm {}, logPos {}, pw0 {};
-    std::array<float, kBins + 1> pre {};
+    std::array<float, N> inBuf {}, outBuf {}, window {};
+    std::array<float, 2 * N> fftData {};
+    std::array<float, B> re {}, im {}, tr {}, ti {}, holdRe {}, holdIm {}, logPos {}, pw0 {};
+    std::array<float, B + 1> pre {};
     uint32_t rngState = 12345u;
 
     int pos = 0, hopCount = 0;
@@ -488,5 +500,8 @@ private:
     float eIn = 0.0f, eOut = 0.0f, agcGain = 1.0f, agcCoef = 0.0001f;
     float ola = 0.6667f, ifftScale = 1.0f;
 };
+
+
+using SpectralStage = SpectralStageT<kFFTOrder>;
 
 } // namespace rj

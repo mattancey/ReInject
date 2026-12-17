@@ -105,7 +105,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
 
     // ---- Global
     addF ("mix",    "Mix",        0.0f, 1.0f, 0.5f, 0.0f, pct);
-    addF ("out",    "Sortie",   -24.0f, 12.0f, 0.0f, 0.0f, db);
+    addF ("out",    "Sortie wet",   -24.0f, 12.0f, 0.0f, 0.0f, db);
     addF ("inject", "Injection",  0.0f, 1.5f, 0.8f, 0.0f, pct);
     addB ("sync",   "Sync tempo", true);
     addC ("div",    "Division",   ids::divNames, 2);
@@ -115,7 +115,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     addC ("chord",  "Accord resonateur", ids::chordNames, 0);
     addB ("quant",  "Notes justes", true);
     addF ("drift",  "Derive", 0.0f, 1.0f, 0.4f, 0.0f, pct);
-    addF ("respire", "Respiration", -1.0f, 1.0f, 0.4f, 0.0f, spct);
+    addF ("respire", "Respiration", -1.0f, 1.0f, 0.3f, 0.0f, spct);
     addF ("gate",   "Gate spectral", 0.0f, 1.0f, 0.0f, 0.0f, pct);
     addF ("tilt",   "Tilt spectral", -1.0f, 1.0f, 0.0f, 0.0f, spct);
     addF ("holdlo", "Gel bas",    40.0f, 18000.0f,   80.0f, 1000.0f, hz);
@@ -124,6 +124,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     addB ("lfoon", "LFO actif", true);
     addB ("rndon", "Random actif", true);
     addF ("width", "Largeur stereo", 0.0f, 1.0f, 0.5f, 0.0f, pct);
+    addB ("fine", "Spectre fin (2048)", false);
     addB ("freeze",  "Freeze",  false);
     addB ("runaway", "Mode Runaway", false);
     addB ("panic",   "Panic",   false);

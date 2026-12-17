@@ -39,7 +39,7 @@ ReInjectEditor::ReInjectEditor (ReInjectAudioProcessor& p)
     const int gy = 56;
     const int kw = 64;
     addKnob ("mix",     "Mix",          kTeal,   20 + kw * 0, gy, kw);
-    addKnob ("out",     "Sortie",       kTeal,   20 + kw * 1, gy, kw);
+    addKnob ("out",     "Volume wet",   kTeal,   20 + kw * 1, gy, kw);
     addKnob ("inject",  "Injection",    kTeal,   20 + kw * 2, gy, kw);
     addKnob ("time",    "Temps libre",  kTeal,   20 + kw * 3, gy, kw);
     addKnob ("width",   "Largeur",      kTeal,   20 + kw * 4, gy, kw);
@@ -84,7 +84,19 @@ ReInjectEditor::ReInjectEditor (ReInjectAudioProcessor& p)
         for (int k = 0; k < ids::kNumSceneParams; ++k)
             addKnob (ids::scene (k, s), ids::sceneNames[k], sceneColours[s], 44 + 68 * k, y);
     }
-    addKnob ("morph", "MORPH  A > D", kTeal, 850, 310);
+    addKnob ("morph", "MORPH  A > D", kTeal, 850, 290);
+
+    randomButton.setColour (juce::TextButton::buttonColourId, kYellow.withAlpha (0.25f));
+    randomButton.setColour (juce::TextButton::textColourOffId, kYellow);
+    randomButton.setBounds (836, 392, 140, 32);
+    randomButton.setTooltip ("Tire au hasard tous les reglages de la scene selectionnee");
+    randomButton.onClick = [this] { randomiseScene(); };
+    root.addAndMakeVisible (randomButton);
+
+    undoButton.setBounds (836, 430, 140, 26);
+    undoButton.setEnabled (false);
+    undoButton.onClick = [this] { undoRandomise(); };
+    root.addAndMakeVisible (undoButton);
 
     for (int s = 0; s < ids::kNumScenes; ++s)
     {
@@ -226,6 +238,7 @@ void ReInjectEditor::timerCallback()
     if (std::fabs (morph - lastMorph) > 0.01f)
     {
         lastMorph = morph;
+        randomButton.setButtonText (juce::String ("ALEATOIRE  ") + juce::String ("ABCD").substring (selectedScene(), selectedScene() + 1));
         root.repaint (0, 192, 810, 364);
     }
 
@@ -363,4 +376,61 @@ void ReInjectEditor::refreshActiveStates()
     for (auto* id : { "seqlen", "seqglide", "seqgate", "seqout", "seqcut", "seqshift" }) dimKnob (id, seqOn);
     dimCombo ("seqdiv", seqOn);
     for (auto& s : stepSliders) if (s != nullptr) s->slider.setAlpha (seqOn ? 1.0f : 0.3f);
+}
+
+int ReInjectEditor::selectedScene() const
+{
+    return juce::jlimit (0, ids::kNumScenes - 1, (int) std::lround (proc.morphPos.load()));
+}
+
+void ReInjectEditor::randomiseScene()
+{
+    const int s = selectedScene();
+    auto& rng = juce::Random::getSystemRandom();
+
+    // memorise pour pouvoir annuler
+    for (int k = 0; k < ids::kNumSceneParams; ++k)
+        undoValues[(size_t) k] = proc.apvts.getParameter (ids::scene (k, s))->getValue();
+    undoScene = s;
+    undoButton.setEnabled (true);
+
+    auto setReal = [this, s] (int k, float real)
+    {
+        if (auto* p = proc.apvts.getParameter (ids::scene (k, s)))
+        {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost (p->convertTo0to1 (real));
+            p->endChangeGesture();
+        }
+    };
+    auto uni = [&rng] (float lo, float hi) { return lo + (hi - lo) * rng.nextFloat(); };
+
+    static const float pitches[] = { -12.0f, -7.0f, -5.0f, 0.0f, 0.0f, 0.0f, 3.0f, 5.0f, 7.0f, 7.0f, 12.0f };
+
+    setReal (0, uni (0.25f, 0.95f));                                         // feedback
+    setReal (1, uni (0.0f, 1.0f));                                           // densite
+    setReal (2, uni (0.0f, 1.0f));                                           // spread
+    setReal (3, 100.0f * std::pow (80.0f, rng.nextFloat()));                 // cutoff : 100 Hz .. 8 kHz (echelle log)
+    setReal (4, uni (0.0f, 0.9f));                                           // reso
+    setReal (5, uni (0.0f, 0.6f));                                           // drive
+    setReal (6, pitches[rng.nextInt ((int) (sizeof (pitches) / sizeof (pitches[0])))]);   // pitch : intervalles musicaux
+    setReal (7, rng.nextFloat() < 0.5f ? 0.0f : uni (-120.0f, 120.0f));      // shift : une fois sur deux, aucun
+    setReal (8, uni (0.0f, 0.7f));                                           // smear
+    setReal (9, uni (0.0f, 0.6f));                                           // gel
+    setReal (10, rng.nextFloat() < 0.4f ? 0.0f : uni (0.2f, 1.0f));          // resonateur
+}
+
+void ReInjectEditor::undoRandomise()
+{
+    if (undoScene < 0)
+        return;
+    for (int k = 0; k < ids::kNumSceneParams; ++k)
+        if (auto* p = proc.apvts.getParameter (ids::scene (k, undoScene)))
+        {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost (undoValues[(size_t) k]);
+            p->endChangeGesture();
+        }
+    undoButton.setEnabled (false);
+    undoScene = -1;
 }
