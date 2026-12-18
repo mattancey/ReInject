@@ -53,6 +53,7 @@ ReInjectAudioProcessor::ReInjectAudioProcessor()
             pScene[s][k] = P (ids::scene (k, s));
 
     pSeqDiv = P ("seqdiv"); pSeqLen = P ("seqlen"); pSeqGlide = P ("seqglide");
+    pSeqOffset = P ("seqoffset"); pLfoOffset = P ("lfooffset");
     pSeqGate = P ("seqgate"); pSeqOut = P ("seqout"); pSeqCut = P ("seqcut"); pSeqShift = P ("seqshift");
     for (int i = 0; i < ids::kNumSteps; ++i)
         pStep[i] = P (ids::step (i));
@@ -125,7 +126,9 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
     // ------------------------------------------------ sequenceur
     const int len = juce::jlimit (1, ids::kNumSteps, (int) std::lround (pSeqLen->load()));
     const double stepQN = ids::seqDivQN[juce::jlimit (0, 3, (int) pSeqDiv->load())];
-    const long long si = (long long) std::floor (qn / stepQN);
+    // decalage fin (+/- 1/4 de temps) : positif = le motif arrive plus tard. Sert a caler le sequenceur sur le groove.
+    const double qnSeq = qn - (double) pSeqOffset->load();
+    const long long si = (long long) std::floor (qnSeq / stepQN);
     const int step = (int) (((si % len) + len) % len);
     currentStep.store (step);
 
@@ -143,7 +146,7 @@ void ReInjectAudioProcessor::controlTick (int n, double qn)
     // ------------------------------------------------ LFO
     double lfoPhase;
     if (pLfoSync->load() > 0.5f)
-        lfoPhase = qn / ids::lfoDivQN[juce::jlimit (0, 7, (int) pLfoDiv->load())];
+        lfoPhase = (qn - (double) pLfoOffset->load()) / ids::lfoDivQN[juce::jlimit (0, 7, (int) pLfoDiv->load())];
     else
     {
         lfoFree = std::fmod (lfoFree + (double) pLfoRate->load() * dt, 65536.0);

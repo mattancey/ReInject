@@ -75,6 +75,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     auto semis = [] (float v, int) { return String (v, 1) + " st"; };
     auto shz  = [] (float v, int) { return String ((int) std::round (v)) + " Hz"; };
     auto num2 = [] (float v, int) { return String (v, 2); };
+    auto offs = [] (float v, int) { return String (v >= 0.0f ? "+" : "") + String (v * 100.0f, 1) + " %"; };   // % d'un temps (noire)
     auto morphTxt = [] (float v, int)
     {
         const int a = juce::jlimit (0, 2, (int) std::floor (v));
@@ -152,6 +153,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     addC ("seqdiv",   "Seq division", ids::seqDivNames, 1);
     p.push_back (std::make_unique<AudioParameterInt> (ParameterID { "seqlen", 1 }, "Seq longueur", 1, 16, 16));
     addF ("seqglide", "Seq glide",    0.0f, 1.0f, 0.1f, 0.0f, pct);
+    addF ("seqoffset", "Seq decalage", -0.25f, 0.25f, 0.0f, 0.0f, offs);
     addF ("seqgate",  "Seq > Injection", 0.0f, 1.0f, 0.7f, 0.0f, pct);
     addF ("seqout",   "Seq > Sortie",    0.0f, 1.0f, 0.0f, 0.0f, pct);
     addF ("seqcut",   "Seq > Cutoff",   -1.0f, 1.0f, 0.6f, 0.0f, spct);
@@ -164,6 +166,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     addB ("lfosync",  "LFO sync",    true);
     addC ("lfodiv",   "LFO division", ids::lfoDivNames, 4);
     addF ("lforate",  "LFO vitesse", 0.01f, 20.0f, 0.4f, 1.0f, hz2);
+    addF ("lfooffset", "LFO decalage", -0.25f, 0.25f, 0.0f, 0.0f, offs);
     addF ("lfocut",   "LFO > Cutoff", -1.0f, 1.0f, 0.35f, 0.0f, spct);
     addF ("lfoshift", "LFO > Shift",  -1.0f, 1.0f, 0.0f, 0.0f, spct);
     addF ("lfotime",  "LFO > Temps",  -1.0f, 1.0f, 0.25f, 0.0f, spct);

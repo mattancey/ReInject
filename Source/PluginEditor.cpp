@@ -119,14 +119,16 @@ ReInjectEditor::ReInjectEditor (ReInjectAudioProcessor& p)
 
     // ------------------------------------------------ MODULATION
     const int my = 586;
-    addCombo ("lfoshape", "Forme", 20, my, 90);
-    addToggle ("lfosync", "Sync", kTeal, 114, my + 14, 50, 22);
-    addCombo ("lfodiv", "Division", 168, my, 80);
-    addKnob ("lforate",  "Vitesse",   kTeal, 256 + 70 * 0, my);
-    addKnob ("lfocut",   "> Cutoff",  kTeal, 256 + 70 * 1, my);
-    addKnob ("lfoshift", "> Shift",   kTeal, 256 + 70 * 2, my);
-    addKnob ("lfotime",  "> Temps",   kTeal, 256 + 70 * 3, my);
-    addKnob ("lfomorph", "> Morph",   kTeal, 256 + 70 * 4, my);
+    addCombo ("lfoshape", "Forme", 16, my, 82);
+    addToggle ("lfosync", "Sync", kTeal, 102, my + 14, 46, 22);
+    addCombo ("lfodiv", "Division", 152, my, 72);
+    const int lw = 60;
+    addKnob ("lforate",   "Vitesse",   kTeal, 232 + lw * 0, my, lw);
+    addKnob ("lfooffset", "Decalage",  kTeal, 232 + lw * 1, my, lw);
+    addKnob ("lfocut",    "> Cutoff",  kTeal, 232 + lw * 2, my, lw);
+    addKnob ("lfoshift",  "> Shift",   kTeal, 232 + lw * 3, my, lw);
+    addKnob ("lfotime",   "> Temps",   kTeal, 232 + lw * 4, my, lw);
+    addKnob ("lfomorph",  "> Morph",   kTeal, 232 + lw * 5, my, lw);
 
     addKnob ("rndrate",  "Vitesse",   kOrange, 626 + 70 * 0, my);
     addKnob ("rndcut",   "> Cutoff",  kOrange, 626 + 70 * 1, my);
@@ -143,6 +145,30 @@ ReInjectEditor::ReInjectEditor (ReInjectAudioProcessor& p)
     addKnob ("seqout",   "> Sortie",     kRose, 330, sy);
     addKnob ("seqcut",   "> Cutoff/note", kRose, 120, sy + 74);
     addKnob ("seqshift", "> Shift",      kRose, 190, sy + 74);
+    addKnob ("seqoffset", "Decalage",    kRose, 260, sy + 74);
+
+    // banque de 5 motifs : le 1 est le motif d'origine
+    {
+        auto* lab = &patternLabel;
+        lab->setText ("Banque de motifs", juce::dontSendNotification);
+        lab->setFont (juce::FontOptions (11.0f));
+        lab->setBounds (18, sy + 48, 100, 14);
+        root.addAndMakeVisible (lab);
+
+        static const char* tips[5] = { "1 - Pouls (motif d'origine)", "2 - Tresillo (3+3+3+3+2+2)", "3 - Polymetre 12 pas (derive contre la mesure)",
+                                       "4 - Vague (gonfle et retombe, avec glide)", "5 - Contretemps (accents sur les off-beats)" };
+        for (int i = 0; i < 5; ++i)
+        {
+            auto& b = patternButtons[(size_t) i];
+            b.setButtonText (juce::String (i + 1));
+            b.setColour (juce::TextButton::buttonColourId, kRose.withAlpha (0.22f));
+            b.setColour (juce::TextButton::textColourOffId, kRose);
+            b.setTooltip (tips[i]);
+            b.setBounds (20 + 34 * (i % 3), sy + 66 + 32 * (i / 3), 30, 26);
+            b.onClick = [this, i] { loadPattern (i); };
+            root.addAndMakeVisible (b);
+        }
+    }
 
     for (int i = 0; i < ids::kNumSteps; ++i)
         addStep (i, 410 + 36 * i + 3, 700, 30, 122);
@@ -366,6 +392,7 @@ void ReInjectEditor::refreshActiveStates()
     const bool lfoOn = flag ("lfoon"), lfoSync = flag ("lfosync");
     for (auto* id : { "lfocut", "lfoshift", "lfotime", "lfomorph" }) dimKnob (id, lfoOn);
     dimKnob ("lforate", lfoOn && ! lfoSync);
+    dimKnob ("lfooffset", lfoOn && lfoSync);
     dimCombo ("lfodiv", lfoOn && lfoSync);
     dimCombo ("lfoshape", lfoOn);
 
@@ -373,7 +400,7 @@ void ReInjectEditor::refreshActiveStates()
     for (auto* id : { "rndrate", "rndcut", "rndshift", "rndtime", "rndmorph" }) dimKnob (id, rndOn);
 
     const bool seqOn = flag ("seqon");
-    for (auto* id : { "seqlen", "seqglide", "seqgate", "seqout", "seqcut", "seqshift" }) dimKnob (id, seqOn);
+    for (auto* id : { "seqlen", "seqglide", "seqgate", "seqout", "seqcut", "seqshift", "seqoffset" }) dimKnob (id, seqOn);
     dimCombo ("seqdiv", seqOn);
     for (auto& s : stepSliders) if (s != nullptr) s->slider.setAlpha (seqOn ? 1.0f : 0.3f);
 }
@@ -433,4 +460,52 @@ void ReInjectEditor::undoRandomise()
         }
     undoButton.setEnabled (false);
     undoScene = -1;
+}
+
+//==============================================================================
+// Banque de motifs du sequenceur : valeurs des 16 pas, longueur, glide
+namespace
+{
+struct PatternDef { const char* name; int length; float glide; float steps[16]; };
+
+const PatternDef kPatterns[5] =
+{
+    // 1  POULS : le motif d'origine. Un accent tous les 4 pas, notes fantomes entre, deux silences : respiration reguliere.
+    { "Pouls", 16, 0.10f, { 1.0f, 0.2f, 0.7f, 0.0f,   1.0f, 0.3f, 0.8f, 0.1f,   1.0f, 0.25f, 0.6f, 0.0f,   0.9f, 0.4f, 0.7f, 0.15f } },
+
+    // 2  TRESILLO : 3+3+3+3+2+2. Les accents tombent en decalage de la pulsation : balancement qui tourne sur lui-meme.
+    { "Tresillo", 16, 0.10f, { 1.0f, 0.15f, 0.25f,   0.85f, 0.15f, 0.25f,   0.8f, 0.10f, 0.20f,   0.9f, 0.15f, 0.25f,   0.85f, 0.20f,   0.7f, 0.20f } },
+
+    // 3  POLYMETRE 12 : 12 pas contre une mesure de 16. Le motif se decale a chaque tour et ne retombe sur le temps fort
+    //    qu'apres 4 mesures : c'est le coeur de l'effet hypnotique.
+    { "Polymetre 12", 12, 0.15f, { 1.0f, 0.3f, 0.6f, 0.15f,   0.9f, 0.25f, 0.55f, 0.1f,   0.8f, 0.35f, 0.5f, 0.1f,   0.0f, 0.0f, 0.0f, 0.0f } },
+
+    // 4  VAGUE : l'energie gonfle et retombe sur deux mesures (deux sommets de hauteurs differentes) ; le glide la rend fluide.
+    { "Vague", 16, 0.70f, { 0.20f, 0.35f, 0.55f, 0.80f,   1.00f, 0.80f, 0.60f, 0.40f,   0.25f, 0.40f, 0.60f, 0.85f,   0.95f, 0.70f, 0.45f, 0.30f } },
+
+    // 5  CONTRETEMPS : accents sur les off-beats (pas 3, 7, 11, 15), temps forts tres doux : pulsation en creux, style dub.
+    { "Contretemps", 16, 0.05f, { 0.30f, 0.05f, 1.00f, 0.10f,   0.25f, 0.05f, 0.90f, 0.15f,   0.30f, 0.05f, 1.00f, 0.10f,   0.25f, 0.05f, 0.80f, 0.20f } },
+};
+}
+
+void ReInjectEditor::loadPattern (int index)
+{
+    const auto& pat = kPatterns[juce::jlimit (0, 4, index)];
+
+    auto setReal = [this] (const juce::String& id, float real)
+    {
+        if (auto* p = proc.apvts.getParameter (id))
+        {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost (p->convertTo0to1 (real));
+            p->endChangeGesture();
+        }
+    };
+
+    for (int i = 0; i < ids::kNumSteps; ++i)
+        setReal (ids::step (i), pat.steps[i]);
+    setReal ("seqlen", (float) pat.length);
+    setReal ("seqglide", pat.glide);
+
+    patternLabel.setText (juce::String ("Motif : ") + pat.name, juce::dontSendNotification);
 }

@@ -66,6 +66,7 @@ private:
     std::atomic<float>* pScene[ids::kNumScenes][ids::kNumSceneParams] {};
     std::atomic<float>* pSeqDiv = nullptr; std::atomic<float>* pSeqLen = nullptr; std::atomic<float>* pSeqGlide = nullptr;
     std::atomic<float>* pSeqGate = nullptr; std::atomic<float>* pSeqOut = nullptr;
+    std::atomic<float>* pSeqOffset = nullptr; std::atomic<float>* pLfoOffset = nullptr;
     std::atomic<float>* pSeqCut = nullptr; std::atomic<float>* pSeqShift = nullptr;
     std::atomic<float>* pStep[ids::kNumSteps] {};
     std::atomic<float>* pLfoShape = nullptr; std::atomic<float>* pLfoSync = nullptr; std::atomic<float>* pLfoDiv = nullptr;
